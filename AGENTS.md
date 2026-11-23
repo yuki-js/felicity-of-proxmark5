@@ -33,6 +33,7 @@
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
 - Modify `reference/upstream-proxmark3`.
+- Run `make` in `reference/upstream-proxmark3` or any of its subdirectories.
 - Add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
 
 The restriction applies only to dejima. Repository work is not restricted.
