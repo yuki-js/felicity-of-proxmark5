@@ -15,12 +15,13 @@ PM5-only ABF reader: FeliCa, ISO14443A, and ISO14443B. Proxmark5 最高の瞬間
 
 ```text
 firmware/                  Rust firmware (pm5-core and pm5-firmware)
-oldfirmware/               C reference firmware, kept buildable
+oldfirmware/               C reference firmware (read-only)
 host/                      Go host CLI, proxy, and protocol tests
-docs/architecture.md       layer, crate, and module boundaries
-docs/protocol.md           host <-> PM5 frame format
-docs/rc-s380.md            RC-S380 diagnostic reader notes
-docs/for-ai-agents/        instructions for AI agents
+docs/for-ai-agents/        design, protocol, and lab notes for AI agents
+  architecture.md          layer, crate, and module boundaries
+  protocol.md              host <-> PM5 frame format
+  rc-s380.md               RC-S380 diagnostic notes
+  dejima-access.md         dejima procedure
 reference/upstream-proxmark3  pinned upstream source for reference
 reference/felica-rs        pinned RC-S380 / FeliCa Rust reference
 tools/rcs380/              RC-S380 diagnostic CLI (Rust, crates.io felica)
@@ -39,9 +40,8 @@ The Rust core is tested on the host. The Rust binary currently builds a
 minimal `cortex-m-rt` image at `0x08004000`; the BSP, USB CDC, and FPGA loader
 are the next steps.
 
-The C firmware in `oldfirmware/` is still the image that runs on the PM5. It
-implements USB CDC, `PING`, `GET_INFO`, `FPGA_INFO`, the SSC test, and
-`FELICA_POLL`. Keep it buildable until the Rust firmware reaches parity.
+The C firmware in `oldfirmware/` is a read-only reference. The PM5 currently
+runs the C image; the Rust tests do not build or run it. Do not rebuild it.
 
 ## Build and test
 
@@ -57,12 +57,7 @@ make build
 
 `make build` produces `firmware/build/firmware.bin`. The Rust image does not
 implement USB yet, so do not flash it over the working C image unless you are
-testing the BSP. The C image is built with:
-
-```bash
-cd oldfirmware
-make
-```
+testing the BSP.
 
 Once a firmware is flashed and the proxy is running:
 

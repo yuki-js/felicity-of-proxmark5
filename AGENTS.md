@@ -25,10 +25,12 @@
   known-failure section in `docs/for-ai-agents/dejima-access.md` before
   changing anything.
 - Keep the project PM5-only and PM3-free.
-- Read `docs/architecture.md` before changing the Rust firmware layout.
+- Read `docs/for-ai-agents/architecture.md` before changing the Rust firmware layout.
 - Keep `pm5-core` `no_std` and free of `unsafe` code.
-- Add new firmware work only in `firmware/`. Keep `oldfirmware/` buildable as
-  the C reference until the Rust firmware reaches parity.
+- Add new firmware work only in `firmware/`.
+- Treat `oldfirmware/` as a read-only reference. Do not build, run, or add
+  tests that compile it. The Rust tests use captured real-card data, not a
+  live C oracle.
 - Keep the protocol layers separate: shared RF transport, per-protocol frame
   codecs. Do not add a generic NFC frame or protocol trait.
 
@@ -49,6 +51,7 @@
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
 - Modify `reference/upstream-proxmark3` or `reference/felica-rs`.
+- Build or run `oldfirmware/`, or add a test feature that compiles it.
 - Run `make` or `cargo` in `reference/upstream-proxmark3` or
   `reference/felica-rs`, or in any of their subdirectories. Build a copy in a
   work directory when a build is needed.
@@ -58,7 +61,7 @@ The restriction applies only to dejima. Repository work is not restricted.
 
 ## If context is lost
 
-Read this file, `docs/architecture.md`, and
+Read this file, `docs/for-ai-agents/architecture.md`, and
 `docs/for-ai-agents/dejima-access.md` before touching dejima or the Rust
 firmware layout. Do not guess the access method. If `cmd/proxy` is missing, stop
 and ask the user.

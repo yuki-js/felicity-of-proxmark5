@@ -1,7 +1,11 @@
 # Host <-> PM5 protocol
 
-This is the minimal protocol used by `host/` and, later, the PM5-only
-firmware. It deliberately does not reuse the PM3 NG command set.
+Audience: implementers of the Go host and the Rust firmware, and anyone
+adding or debugging a command. This is a wire contract, not end-user
+documentation.
+
+This is the minimal protocol used by `host/` and the PM5-only firmware. It
+deliberately does not reuse the PM3 NG command set.
 
 ## Frame
 

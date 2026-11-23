@@ -2,7 +2,7 @@
 
 PM5-only firmware for FeliCa, ISO14443A, and ISO14443B (ABF). This
 directory is the Rust implementation. The previous C firmware is kept in
-`oldfirmware/` as a reference and as a fallback for flashing tests.
+`oldfirmware/` as a read-only reference. Do not build or run it.
 
 ## Layout
 
@@ -15,9 +15,9 @@ directory is the Rust implementation. The previous C firmware is kept in
   loader are the next step.
 - `tools/check_image.py` validates the raw image before flashing.
 
-The layer boundary is described in `docs/architecture.md`. In short, the
-RF transport is shared, but each protocol keeps its own frame parser,
-commands, and errors. The protocol is selected by the host command; there
+The layer boundary is described in `docs/for-ai-agents/architecture.md`. In
+short, the RF transport is shared, but each protocol keeps its own frame
+parser, commands, and errors. The protocol is selected by the host command; there
 is no automatic protocol detection.
 
 ## Build and test
@@ -51,6 +51,6 @@ host/cmd/pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
 
 ## Migration notes
 
-The old C firmware builds from `oldfirmware/` with its own Makefile. Do not
-add features there. Keep the C firmware buildable until the Rust firmware
-can be flashed and answers `PING` over USB.
+The C firmware in `oldfirmware/` is a read-only reference. Do not build, run,
+or add tests that compile it. Delete it when the Rust firmware reaches parity
+and answers `PING` over USB.

@@ -1,13 +1,14 @@
 # Old C firmware
 
-> This is the C reference firmware. New development is in `../firmware/`
-> (Rust). Keep this buildable until the Rust firmware reaches parity.
+> This is the C reference firmware. It is read-only. Do not build, flash,
+> or run it. New development is in `../firmware/` (Rust).
 
 PM5-only firmware. The first milestone is deliberately small:
 
 - 288 MHz core clock from the PM5 8 MHz crystal
 - USB CDC ACM device
-- `PING` and `GET_INFO` over the frame format in `docs/protocol.md`
+- `PING` and `GET_INFO` over the frame format in
+  `docs/for-ai-agents/protocol.md`
 
 The FPGA bitstream is embedded in the image. `FPGA_INFO` loads it on first
 use and reads the Gowin IDCODE, USERCODE, and status over JTAG.
@@ -27,7 +28,9 @@ HF sniffer stream instead. `ssc-test probe` captures the ISO18092 envelope
 probe (min/max per 8 bit periods). A non-zero `captured` count means the SSC
 link is running.
 
-## Build
+## Historical build notes (do not run)
+
+These commands are kept for reference only. Do not build this firmware.
 
 The build uses the pinned AT32 HAL under
 `reference/upstream-proxmark3/armlib`. It compiles those vendor files
@@ -47,7 +50,9 @@ Output:
 `make test` builds `src/protocol.c` for the host and checks `PING`, `GET_INFO`,
 byte-by-byte framing, CRC rejection, and resynchronisation.
 
-## Flash
+## Historical flash notes (do not run)
+
+These steps are kept for reference only. Do not flash or run this firmware.
 
 The bootrom stays at `0x08000000-0x08003fff`. The application is linked at
 `0x08004000`. `pm5flash` writes the raw image through the bootrom's OLD

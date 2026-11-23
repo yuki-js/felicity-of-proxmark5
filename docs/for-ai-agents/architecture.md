@@ -1,5 +1,32 @@
 # Architecture
 
+Audience: maintainers and AI agents who change the firmware architecture.
+This document records design decisions and working proposals. It is not
+end-user documentation.
+
+## Decisions and proposals
+
+The project owner has decided:
+
+- PM5 only. The protocols are ABF: ISO14443A, ISO14443B, and FeliCa at
+  212 kbps, with ISO 7816-4 short APDUs.
+- DEP and NDEF are logical layers. They are not implemented yet.
+- The host command selects the protocol. Automatic detection is not
+  implemented; the design must leave room for a future scan scheduler.
+- The firmware is written in Rust.
+- The C firmware in `oldfirmware/` is a read-only reference. It is not
+  built or run by the firmware or the tests.
+- Tests come before porting: host tests with captured real-card data.
+
+The current implementation also makes these proposals. They are not owner
+decisions yet; confirm them before treating them as fixed:
+
+- One `pm5-core` crate for the hardware-independent logic, plus
+  `pm5-firmware` for the target shell.
+- The module and file split in this document.
+- `#![forbid(unsafe_code)]` in `pm5-core` and fixed-size buffers.
+- USB may stay in C until the AT32 USB OTG compatibility is known.
+
 ## Scope
 
 The firmware targets the PM5 (AT32F435) only. The protocols are:
@@ -40,6 +67,8 @@ and error semantics. Abstracting them into one `NfcFrame` or one
 `NfcProtocol` trait would hide exactly the information the firmware needs.
 
 ## Crate boundaries
+
+Current proposal. The owner has not ratified the exact crate count.
 
 There are two firmware crates:
 
@@ -86,6 +115,9 @@ with one type and its `impl` is fine.
 
 ## Rules
 
+Current working rules. Treat them as proposals until the owner confirms
+them; they are not a substitute for the owner's decisions.
+
 - Abstract the hardware, not the protocols.
 - One frame type per protocol. No `NfcFrame` that erases bitrate, coding,
   sync, or CRC.
@@ -99,7 +131,7 @@ with one type and its `impl` is fine.
 
 ## Host protocol
 
-The frame envelope is defined in `docs/protocol.md`. The Rust command enum
+The frame envelope is defined in [`protocol.md`](protocol.md). The Rust command enum
 lives in `core/src/protocol/command.rs`; the Go command constants live in
 `host/internal/protocol/frame.go`. A new command must be added to both.
 
@@ -144,10 +176,13 @@ checks the stack pointer, the reset vector, and the size before flashing.
    keep the C vendor stack behind a byte-pipe FFI or write a `UsbBus`.
 5. Wire `pm5_core::protocol::dispatch` to the BSP and reach parity with
    `PING`, `GET_INFO`, `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL`.
-6. Remove the C firmware from the build path. Keep `oldfirmware/` until the
-   Rust firmware has been stable on the real PM5.
+6. Remove the C firmware from the build path. Keep `oldfirmware/` as a
+   read-only reference until the Rust firmware has been stable on the real
+   PM5, then delete it.
 
 ## USB decision
+
+Proposal, not a decision.
 
 USB is the only part that may stay in C for a while. The rest of the
 firmware does not depend on that choice. The first test is whether the

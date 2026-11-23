@@ -31,11 +31,11 @@ bootrom. The device re-enumerates, so the current connection closes.
 
 ```bash
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
-go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 -image ../oldfirmware/build/firmware.bin
+go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 -image /path/to/firmware.bin
 ```
 
-The Rust firmware lives in `../firmware/`. It does not implement USB yet, so
-use the C firmware in `../oldfirmware/` for now.
+The Rust firmware lives in `../firmware/`. It does not implement USB yet. The
+C firmware in `../oldfirmware/` is a read-only reference; do not rebuild it.
 
 `pm5proxy` is a byte bridge between the serial port and TCP. It serves one
 client at a time, opens the serial port for each client, and does not parse
