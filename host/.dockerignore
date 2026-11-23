@@ -1,0 +1,4 @@
+bin/
+pm5ctl
+*.test
+*.exe
