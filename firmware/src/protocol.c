@@ -14,6 +14,7 @@
 #define PM5_CMD_GET_INFO           0x02
 #define PM5_CMD_REBOOT_BOOTLOADER  0x0f
 #define PM5_CMD_FPGA_INFO          0x30
+#define PM5_CMD_FPGA_SSC_TEST      0x31
 #define PM5_RESPONSE_FLAG          0x80
 
 static uint8_t rx_buf[PM5_MAX_FRAME];
@@ -22,6 +23,12 @@ static uint8_t tx_buf[PM5_MAX_FRAME];
 static pm5_write_fn write_fn;
 static pm5_reboot_fn reboot_fn;
 static pm5_fpga_info_fn fpga_info_fn;
+static pm5_fpga_ssc_fn fpga_ssc_fn;
+
+static void put_u16_le(uint8_t *p, uint16_t value) {
+    p[0] = (uint8_t)(value & 0xff);
+    p[1] = (uint8_t)((value >> 8) & 0xff);
+}
 
 static void put_u32_le(uint8_t *p, uint32_t value) {
     p[0] = (uint8_t)(value & 0xff);
@@ -117,6 +124,22 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
             send_response(command, sequence, payload, sizeof(payload));
             break;
         }
+        case PM5_CMD_FPGA_SSC_TEST: {
+            uint16_t captured = 0;
+            uint16_t remaining = 0;
+            uint8_t sample[32];
+            uint8_t payload[4 + sizeof(sample)];
+
+            memset(sample, 0xff, sizeof(sample));
+            if (fpga_ssc_fn != 0) {
+                (void)fpga_ssc_fn(&captured, &remaining, sample, sizeof(sample));
+            }
+            put_u16_le(&payload[0], captured);
+            put_u16_le(&payload[2], remaining);
+            memcpy(&payload[4], sample, sizeof(sample));
+            send_response(command, sequence, payload, sizeof(payload));
+            break;
+        }
         default:
             break;
     }
@@ -168,10 +191,11 @@ static void process(void) {
     }
 }
 
-void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn, pm5_fpga_info_fn ffn) {
+void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn, pm5_fpga_info_fn ffn, pm5_fpga_ssc_fn sfn) {
     write_fn = fn;
     reboot_fn = rfn;
     fpga_info_fn = ffn;
+    fpga_ssc_fn = sfn;
     rx_len = 0;
 }
 

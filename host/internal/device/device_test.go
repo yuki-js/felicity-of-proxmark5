@@ -36,6 +36,23 @@ func TestFPGAInfoFake(t *testing.T) {
 	}
 }
 
+func TestFPGASSCFake(t *testing.T) {
+	tconn := transport.NewFake()
+	defer tconn.Close()
+
+	d := New(tconn)
+	ssc, err := d.FPGASSC()
+	if err != nil {
+		t.Fatalf("FPGASSC: %v", err)
+	}
+	if ssc.Captured != 0x0102 || ssc.Remaining != 0x0304 {
+		t.Fatalf("counts = %d/%d", ssc.Captured, ssc.Remaining)
+	}
+	if ssc.Sample[0] != 0xde || ssc.Sample[3] != 0xef {
+		t.Fatalf("sample = % x", ssc.Sample)
+	}
+}
+
 func TestRebootBootloaderFake(t *testing.T) {
 	tconn := transport.NewFake()
 	defer tconn.Close()

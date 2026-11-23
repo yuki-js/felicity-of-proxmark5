@@ -14,6 +14,7 @@ DEFS := -DCHIP_AT32F435_37 -DAT32F435RGT7 -DUSE_STDPERIPH_DRIVER -DAT_START_F435
 DEFS += -DUSBD_SUPPORT_WINUSB=0
 DEFS += -DCRM_MODULE_ENABLED -DMISC_MODULE_ENABLED -DGPIO_MODULE_ENABLED
 DEFS += -DUSB_MODULE_ENABLED -DPWC_MODULE_ENABLED -DFLASH_MODULE_ENABLED
+DEFS += -DSPI_MODULE_ENABLED -DDMA_MODULE_ENABLED
 
 INCLUDES := -Isrc
 INCLUDES += -Isrc/third_party/gowin
@@ -46,10 +47,12 @@ FPGA_SRC := $(REF)/client/resources/fpga_pm5.bin
 VENDOR_SRCS := \
 	$(ARMLIB)/at32_sys/cmsis/cm4/device_support/system_at32f435_437.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_crm.c \
+	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_dma.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_flash.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_gpio.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_misc.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_pwc.c \
+	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_spi.c \
 	$(ARMLIB)/at32_sys/drivers/src/at32f435_437_usb.c \
 	$(ARMLIB)/at32_usb/usb_drivers/src/usb_core.c \
 	$(ARMLIB)/at32_usb/usb_drivers/src/usbd_core.c \

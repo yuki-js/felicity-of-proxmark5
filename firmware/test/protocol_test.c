@@ -11,6 +11,7 @@ static size_t last_tx_len;
 static int tx_count;
 static int reboot_count;
 static int fpga_fail;
+static int ssc_fail;
 static uint32_t fpga_idcode;
 static uint32_t fpga_usercode;
 static uint32_t fpga_status;
@@ -26,6 +27,20 @@ static int fake_fpga_info(uint32_t *idcode, uint32_t *usercode, uint32_t *status
     *idcode = fpga_idcode;
     *usercode = fpga_usercode;
     *status = fpga_status;
+    return 0;
+}
+
+static int fake_ssc(uint16_t *captured, uint16_t *remaining, uint8_t *sample, uint16_t sample_len) {
+    if (ssc_fail) {
+        return -1;
+    }
+    *captured = 0x0102;
+    *remaining = 0x0304;
+    memset(sample, 0, sample_len);
+    sample[0] = 0xde;
+    sample[1] = 0xad;
+    sample[2] = 0xbe;
+    sample[3] = 0xef;
     return 0;
 }
 
@@ -105,6 +120,7 @@ static void reset_capture(void) {
     tx_count = 0;
     reboot_count = 0;
     fpga_fail = 0;
+    ssc_fail = 0;
     fpga_idcode = 0;
     fpga_usercode = 0;
     fpga_status = 0;
@@ -247,6 +263,49 @@ static int test_fpga_info_failure(void) {
     return check_response(0x30, 13, want, sizeof(want));
 }
 
+static int test_fpga_ssc(void) {
+    uint8_t frame[32];
+    uint8_t want[36];
+    size_t n = make_frame(frame, 0x31, 14, NULL, 0);
+
+    reset_capture();
+    protocol_feed(frame, n);
+    if (tx_count != 1) {
+        fprintf(stderr, "fpga_ssc: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    memset(want, 0, sizeof(want));
+    want[0] = 0x02;
+    want[1] = 0x01;
+    want[2] = 0x04;
+    want[3] = 0x03;
+    want[4] = 0xde;
+    want[5] = 0xad;
+    want[6] = 0xbe;
+    want[7] = 0xef;
+    return check_response(0x31, 14, want, sizeof(want));
+}
+
+static int test_fpga_ssc_failure(void) {
+    uint8_t frame[32];
+    uint8_t want[36];
+    size_t n = make_frame(frame, 0x31, 15, NULL, 0);
+
+    reset_capture();
+    ssc_fail = 1;
+    protocol_feed(frame, n);
+    if (tx_count != 1) {
+        fprintf(stderr, "fpga_ssc failure: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    memset(want, 0xff, sizeof(want));
+    want[0] = 0;
+    want[1] = 0;
+    want[2] = 0;
+    want[3] = 0;
+    return check_response(0x31, 15, want, sizeof(want));
+}
+
 static int test_ignores_responses(void) {
     uint8_t frame[32];
     size_t n = make_frame(frame, 0x81, 5, NULL, 0);
@@ -271,11 +330,13 @@ int main(void) {
         {"reboot bootloader", test_reboot_bootloader},
         {"fpga info", test_fpga_info},
         {"fpga info failure", test_fpga_info_failure},
+        {"fpga ssc", test_fpga_ssc},
+        {"fpga ssc failure", test_fpga_ssc_failure},
         {"noise and resync", test_noise_and_resync},
         {"ignore responses", test_ignores_responses},
     };
 
-    protocol_init(capture, fake_reboot, fake_fpga_info);
+    protocol_init(capture, fake_reboot, fake_fpga_info, fake_ssc);
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         if (tests[i].fn() != 0) {
             fprintf(stderr, "FAIL: %s\n", tests[i].name);

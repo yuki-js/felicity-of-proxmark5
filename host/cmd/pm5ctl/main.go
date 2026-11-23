@@ -13,7 +13,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|ssc-test|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -53,6 +53,12 @@ func main() {
 		if info.Status == 0xffffffff {
 			fail(fmt.Errorf("FPGA bitstream load failed"))
 		}
+	case "ssc-test":
+		ssc, err := d.FPGASSC()
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("captured=%d remaining=%d sample=% x\n", ssc.Captured, ssc.Remaining, ssc.Sample)
 	case "reboot-bootloader":
 		if err := d.RebootBootloader(); err != nil {
 			fail(err)

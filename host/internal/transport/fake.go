@@ -43,6 +43,17 @@ func serveFake(conn net.Conn) {
 				0x78, 0x56, 0x34, 0x12,
 				0x01, 0x00, 0x00, 0x00,
 			}
+		case protocol.CmdFPGASSC:
+			payload := make([]byte, 36)
+			payload[0] = 0x02
+			payload[1] = 0x01
+			payload[2] = 0x04
+			payload[3] = 0x03
+			payload[4] = 0xde
+			payload[5] = 0xad
+			payload[6] = 0xbe
+			payload[7] = 0xef
+			resp.Payload = payload
 		default:
 			// Minimal status: 1 means unsupported.
 			resp.Payload = []byte{1}

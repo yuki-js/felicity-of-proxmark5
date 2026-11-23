@@ -108,6 +108,10 @@ int fpga_read_info(uint32_t *idcode, uint32_t *usercode, uint32_t *status) {
     if (fpga_load() != 0) {
         return -1;
     }
+
+    /* The SSC/command test can leave the shared PC10-PC12/PA15 pins in SPI
+     * mode, so restore the JTAG GPIO configuration before every read. */
+    fpga_jtag_gpio_init();
     if (gowin_jtag_init() != GOWIN_JTAG_OK) {
         return -1;
     }

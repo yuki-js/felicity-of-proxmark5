@@ -131,6 +131,33 @@ func (d *Device) FPGAInfo() (FPGAInfo, error) {
 	}, nil
 }
 
+// FPGASSC is a short raw capture from the FPGA SSC link.
+type FPGASSC struct {
+	Captured  uint16
+	Remaining uint16
+	Sample    [32]byte
+}
+
+// FPGASSC asks the firmware to configure the FPGA for ISO18092 listening,
+// capture a short SSC window, and return the received bytes.
+func (d *Device) FPGASSC() (FPGASSC, error) {
+	resp, err := d.roundTrip(protocol.CmdFPGASSC, nil)
+	if err != nil {
+		return FPGASSC{}, err
+	}
+	if len(resp.Payload) != 36 {
+		return FPGASSC{}, fmt.Errorf("fpga ssc: payload length = %d, want 36", len(resp.Payload))
+	}
+	le16 := func(p []byte) uint16 {
+		return uint16(p[0]) | uint16(p[1])<<8
+	}
+	var out FPGASSC
+	out.Captured = le16(resp.Payload[0:2])
+	out.Remaining = le16(resp.Payload[2:4])
+	copy(out.Sample[:], resp.Payload[4:36])
+	return out, nil
+}
+
 // Info describes the running firmware.
 type Info struct {
 	Name   string `json:"name"`
