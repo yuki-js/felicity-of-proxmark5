@@ -16,6 +16,7 @@ DEFS += -DCRM_MODULE_ENABLED -DMISC_MODULE_ENABLED -DGPIO_MODULE_ENABLED
 DEFS += -DUSB_MODULE_ENABLED -DPWC_MODULE_ENABLED -DFLASH_MODULE_ENABLED
 
 INCLUDES := -Isrc
+INCLUDES += -Isrc/third_party/gowin
 INCLUDES += -I$(ARMLIB)/at32_sys
 INCLUDES += -I$(ARMLIB)/at32_sys/cmsis/cm4/core_support
 INCLUDES += -I$(ARMLIB)/at32_sys/cmsis/cm4/device_support
@@ -37,6 +38,10 @@ LDFLAGS += -Wl,--gc-sections -Wl,-z,max-page-size=0x1000 -nostartfiles
 APP_SRCS := $(wildcard src/*.c)
 APP_OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(APP_SRCS))
 ASM_OBJ := $(BUILD)/startup.o
+GOWIN_OBJ := $(BUILD)/fpga_gw_jtag.o
+FPGA_BIN := $(BUILD)/fpga_pm5.bin
+FPGA_OBJ := $(BUILD)/fpga_pm5.o
+FPGA_SRC := $(REF)/client/resources/fpga_pm5.bin
 
 VENDOR_SRCS := \
 	$(ARMLIB)/at32_sys/cmsis/cm4/device_support/system_at32f435_437.c \
@@ -80,8 +85,21 @@ $(BUILD)/%.o: %.c | $(BUILD)
 $(ASM_OBJ): $(REF)/armsrc/startup_at32f435_437.s | $(BUILD)
 	$(CC) $(MCU) -c -o $@ $<
 
-$(BUILD)/firmware.elf: $(APP_OBJS) $(VENDOR_OBJS) $(ASM_OBJ) ldscript.ld | $(BUILD)
-	$(CC) $(LDFLAGS) -o $@ $(APP_OBJS) $(VENDOR_OBJS) $(ASM_OBJ)
+$(GOWIN_OBJ): src/third_party/gowin/fpga_gw_jtag.c | $(BUILD)
+	$(CC) $(VENDOR_CFLAGS) -MMD -MP -c -o $@ $<
+
+$(FPGA_BIN): $(FPGA_SRC) | $(BUILD)
+	cp $< $@
+
+$(FPGA_OBJ): $(FPGA_BIN) | $(BUILD)
+	$(OBJCOPY) -I binary -O elf32-littlearm -B arm \
+		--rename-section .data=.fpga_bitstream,alloc,load,readonly,data,contents \
+		--redefine-sym _binary_build_fpga_pm5_bin_start=_binary_fpga_pm5_bin_start \
+		--redefine-sym _binary_build_fpga_pm5_bin_end=_binary_fpga_pm5_bin_end \
+		$< $@
+
+$(BUILD)/firmware.elf: $(APP_OBJS) $(VENDOR_OBJS) $(ASM_OBJ) $(GOWIN_OBJ) $(FPGA_OBJ) ldscript.ld | $(BUILD)
+	$(CC) $(LDFLAGS) -o $@ $(APP_OBJS) $(VENDOR_OBJS) $(ASM_OBJ) $(GOWIN_OBJ) $(FPGA_OBJ)
 	$(SIZE) $@
 
 $(BUILD)/firmware.bin: $(BUILD)/firmware.elf
@@ -102,3 +120,4 @@ clean:
 
 -include $(APP_OBJS:.o=.d)
 -include $(VENDOR_OBJS:.o=.d)
+-include $(GOWIN_OBJ:.o=.d)

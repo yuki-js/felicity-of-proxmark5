@@ -32,6 +32,7 @@ answered with `0x81`.
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty |
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code; response: IDm |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
+| `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) |
 
 `GET_INFO` returns:
 
@@ -48,6 +49,11 @@ tests reports `true` so the host path can be tested independently.
 bootrom common area and resets the MCU. The USB CDC device re-enumerates, so
 the current transport is expected to close. The next connection can use the
 bootrom's OLD flashing protocol.
+
+`FPGA_INFO` loads the embedded PM5 FPGA bitstream on first use, then reads
+the Gowin IDCODE, USERCODE, and status register over JTAG. The first call
+can take about a second. A status of `0xffffffff` means the bitstream did
+not load.
 
 `FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
 the host or firmware yet. They are the next milestones.

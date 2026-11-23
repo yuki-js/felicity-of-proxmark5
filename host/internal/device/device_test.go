@@ -16,6 +16,26 @@ func TestPingFake(t *testing.T) {
 	}
 }
 
+func TestFPGAInfoFake(t *testing.T) {
+	tconn := transport.NewFake()
+	defer tconn.Close()
+
+	d := New(tconn)
+	info, err := d.FPGAInfo()
+	if err != nil {
+		t.Fatalf("FPGAInfo: %v", err)
+	}
+	if info.IDCode != 0x0900281b {
+		t.Fatalf("IDCode = 0x%08x", info.IDCode)
+	}
+	if info.UserCode != 0x12345678 {
+		t.Fatalf("UserCode = 0x%08x", info.UserCode)
+	}
+	if info.Status != 1 {
+		t.Fatalf("Status = 0x%08x", info.Status)
+	}
+}
+
 func TestRebootBootloaderFake(t *testing.T) {
 	tconn := transport.NewFake()
 	defer tconn.Close()

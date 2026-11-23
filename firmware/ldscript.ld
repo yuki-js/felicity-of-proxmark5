@@ -39,6 +39,7 @@ SECTIONS
         *(.glue_7)
         *(.glue_7t)
         *(.eh_frame*)
+        KEEP(*(.fpga_bitstream))
         . = ALIGN(4);
     } > FLASH :text
 

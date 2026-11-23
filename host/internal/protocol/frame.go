@@ -36,6 +36,7 @@ const (
 	CmdRebootBootloader Command = 0x0f
 	CmdFelicaPoll       Command = 0x10
 	CmdISO14443BReqB    Command = 0x20
+	CmdFPGAInfo         Command = 0x30
 	responseFlag        Command = 0x80
 )
 

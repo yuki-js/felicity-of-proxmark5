@@ -104,6 +104,33 @@ func (d *Device) RebootBootloader() error {
 	return nil
 }
 
+// FPGAInfo is the result of reading the Gowin FPGA over JTAG.
+type FPGAInfo struct {
+	IDCode   uint32
+	UserCode uint32
+	Status   uint32
+}
+
+// FPGAInfo asks the firmware to load the PM5 FPGA bitstream if needed and
+// read the Gowin IDCODE, USERCODE, and status register.
+func (d *Device) FPGAInfo() (FPGAInfo, error) {
+	resp, err := d.roundTrip(protocol.CmdFPGAInfo, nil)
+	if err != nil {
+		return FPGAInfo{}, err
+	}
+	if len(resp.Payload) != 12 {
+		return FPGAInfo{}, fmt.Errorf("fpga info: payload length = %d, want 12", len(resp.Payload))
+	}
+	le := func(p []byte) uint32 {
+		return uint32(p[0]) | uint32(p[1])<<8 | uint32(p[2])<<16 | uint32(p[3])<<24
+	}
+	return FPGAInfo{
+		IDCode:   le(resp.Payload[0:4]),
+		UserCode: le(resp.Payload[4:8]),
+		Status:   le(resp.Payload[8:12]),
+	}, nil
+}
+
 // Info describes the running firmware.
 type Info struct {
 	Name   string `json:"name"`

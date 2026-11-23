@@ -2,6 +2,7 @@
 
 #include "at32f435_437.h"
 #include "board.h"
+#include "fpga.h"
 #include "protocol.h"
 #include "usb_cdc.h"
 
@@ -47,7 +48,7 @@ int main(void) {
         }
     }
 
-    protocol_init(usb_cdc_write, board_reboot_to_bootloader);
+    protocol_init(usb_cdc_write, board_reboot_to_bootloader, fpga_read_info);
 
     for (;;) {
         uint8_t buf[64];

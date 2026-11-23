@@ -37,6 +37,12 @@ func serveFake(conn net.Conn) {
 		case protocol.CmdRebootBootloader:
 			// The real device acknowledges and then resets. The fake keeps the
 			// connection open so the host-side round trip can be tested.
+		case protocol.CmdFPGAInfo:
+			resp.Payload = []byte{
+				0x1b, 0x28, 0x00, 0x09,
+				0x78, 0x56, 0x34, 0x12,
+				0x01, 0x00, 0x00, 0x00,
+			}
 		default:
 			// Minimal status: 1 means unsupported.
 			resp.Payload = []byte{1}

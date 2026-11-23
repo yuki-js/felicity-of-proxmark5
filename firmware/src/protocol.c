@@ -13,6 +13,7 @@
 #define PM5_CMD_PING               0x01
 #define PM5_CMD_GET_INFO           0x02
 #define PM5_CMD_REBOOT_BOOTLOADER  0x0f
+#define PM5_CMD_FPGA_INFO          0x30
 #define PM5_RESPONSE_FLAG          0x80
 
 static uint8_t rx_buf[PM5_MAX_FRAME];
@@ -20,6 +21,14 @@ static size_t rx_len;
 static uint8_t tx_buf[PM5_MAX_FRAME];
 static pm5_write_fn write_fn;
 static pm5_reboot_fn reboot_fn;
+static pm5_fpga_info_fn fpga_info_fn;
+
+static void put_u32_le(uint8_t *p, uint32_t value) {
+    p[0] = (uint8_t)(value & 0xff);
+    p[1] = (uint8_t)((value >> 8) & 0xff);
+    p[2] = (uint8_t)((value >> 16) & 0xff);
+    p[3] = (uint8_t)((value >> 24) & 0xff);
+}
 
 static uint16_t crc16_ccitt_false(const uint8_t *data, size_t len) {
     uint16_t crc = 0xffff;
@@ -93,6 +102,21 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
                 reboot_fn();
             }
             break;
+        case PM5_CMD_FPGA_INFO: {
+            uint32_t idcode = 0;
+            uint32_t usercode = 0;
+            uint32_t status = 0xffffffffu;
+            uint8_t payload[12];
+
+            if (fpga_info_fn != 0) {
+                (void)fpga_info_fn(&idcode, &usercode, &status);
+            }
+            put_u32_le(&payload[0], idcode);
+            put_u32_le(&payload[4], usercode);
+            put_u32_le(&payload[8], status);
+            send_response(command, sequence, payload, sizeof(payload));
+            break;
+        }
         default:
             break;
     }
@@ -144,9 +168,10 @@ static void process(void) {
     }
 }
 
-void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn) {
+void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn, pm5_fpga_info_fn ffn) {
     write_fn = fn;
     reboot_fn = rfn;
+    fpga_info_fn = ffn;
     rx_len = 0;
 }
 

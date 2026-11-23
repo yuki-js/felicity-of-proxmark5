@@ -6,7 +6,9 @@ PM5-only firmware. The first milestone is deliberately small:
 - USB CDC ACM device
 - `PING` and `GET_INFO` over the frame format in `docs/protocol.md`
 
-It does not touch the FPGA, the RF front end, FeliCa, or ISO14443B yet.
+The FPGA bitstream is embedded in the image. `FPGA_INFO` loads it on first
+use and reads the Gowin IDCODE, USERCODE, and status over JTAG. FeliCa and
+ISO14443B are not implemented yet.
 
 ## Build
 
