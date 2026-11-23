@@ -9,19 +9,23 @@
 
 ## Must
 
-- Read this file and `docs/dejima-access.md` before touching dejima.
-- Use only the procedure in `docs/dejima-access.md`.
+- Read this file and `docs/for-ai-agents/dejima-access.md` before touching
+  dejima.
+- Use only the procedure in `docs/for-ai-agents/dejima-access.md`.
 - Start a dejima Job only when no dejima pod is running.
 - Build a static `pm5proxy` from `host/cmd/proxy`, copy only it to
-  `/tmp/pm5proxy`, and start only it with `/dev/ttyACM0` and the TCP port.
-- Stop and report if `cmd/proxy` is missing, the build or pod fails, the proxy
-  does not start, or `pm5ctl` cannot reach the port.
+  `/tmp/pm5proxy` via `scp`, and start only it via `ssh` with `/dev/ttyACM0`
+  and the TCP port.
+- Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
+  unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
 - Keep the project PM5-only and PM3-free.
 
 ## Must not
 
 - Use PM3 hardware, PM3 NG, or the upstream `pm3` client.
+- Use `kubectl exec` or `kubectl cp` on dejima. SSH and `scp` are the only
+  copy/start paths. If SSH is unavailable, stop and report.
 - Run any other command in dejima, including browsing files, reading logs,
   installing packages, reading `/dev/ttyACM0`, changing configuration, or
   deleting the Job/Pod.
@@ -35,5 +39,6 @@ The restriction applies only to dejima. Repository work is not restricted.
 
 ## If context is lost
 
-Read this file and `docs/dejima-access.md` before touching dejima. Do not guess
-the access method. If `cmd/proxy` is missing, stop and ask the user.
+Read this file and `docs/for-ai-agents/dejima-access.md` before touching
+dejima. Do not guess the access method. If `cmd/proxy` is missing, stop and ask
+the user.
