@@ -1,0 +1,42 @@
+# Host <-> PM5 protocol
+
+This is the minimal protocol used by `host/` and, later, the PM5-only
+firmware. It deliberately does not reuse the PM3 NG command set.
+
+## Frame
+
+All multi-byte fields are little endian.
+
+| Offset | Size | Field |
+| ---: | ---: | --- |
+| 0 | 2 | magic `0xA5 0x5A` |
+| 2 | 1 | version (`0x01`) |
+| 3 | 1 | command |
+| 4 | 1 | sequence |
+| 5 | 2 | payload length |
+| 7 | N | payload |
+| 7+N | 2 | CRC-16/CCITT-FALSE over the header and payload |
+
+The maximum payload is 4096 bytes. The CRC is CRC-16/CCITT-FALSE:
+polynomial `0x1021`, initial value `0xFFFF`, no final XOR.
+
+## Commands
+
+The high bit of the command byte marks a response. A request `0x01` is
+answered with `0x81`.
+
+| Request | Response | Name | Payload |
+| ---: | ---: | --- | --- |
+| `0x01` | `0x81` | `PING` | empty |
+| `0x02` | `0x82` | `GET_INFO` | response: JSON |
+| `0x10` | `0x90` | `FELICA_POLL` | request: system code; response: IDm |
+| `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
+
+`GET_INFO` returns:
+
+```json
+{"name":"pm5-felica-nfcb","felica":true,"nfcb":true}
+```
+
+`FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
+the host or firmware yet. They are the next milestones.

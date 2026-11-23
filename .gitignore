@@ -1,0 +1,8 @@
+# Go
+host/pm5ctl
+host/bin/
+*.test
+*.exe
+
+# Firmware build output
+firmware/build/

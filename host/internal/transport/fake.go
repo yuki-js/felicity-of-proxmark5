@@ -1,0 +1,46 @@
+package transport
+
+import (
+	"net"
+
+	"github.com/yuki-js/felicity-of-proxmark5/host/internal/protocol"
+)
+
+// NewFake returns a client side of an in-memory PM5 that answers PING and
+// GET_INFO. It lets the host code and protocol run without hardware.
+func NewFake() net.Conn {
+	server, client := net.Pipe()
+	go serveFake(server)
+	return client
+}
+
+func serveFake(conn net.Conn) {
+	defer conn.Close()
+
+	for {
+		req, err := protocol.ReadFrame(conn)
+		if err != nil {
+			return
+		}
+
+		resp := protocol.Frame{
+			Version:  protocol.Version,
+			Command:  req.Command.Response(),
+			Sequence: req.Sequence,
+		}
+
+		switch req.Command {
+		case protocol.CmdPing:
+			// empty payload
+		case protocol.CmdGetInfo:
+			resp.Payload = []byte(`{"name":"fake-pm5","felica":true,"nfcb":true}`)
+		default:
+			// Minimal status: 1 means unsupported.
+			resp.Payload = []byte{1}
+		}
+
+		if err := protocol.WriteFrame(conn, resp); err != nil {
+			return
+		}
+	}
+}
