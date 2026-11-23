@@ -34,7 +34,8 @@ The bootrom stays at `0x08000000-0x08003fff`. The application is linked at
 `0x08004000`. `pm5flash` writes the raw image through the bootrom's OLD
 frames.
 
-1. Put the PM5 into boot mode (hold the button while resetting/powering on).
+1. For the first write, put the PM5 into boot mode (hold the button while
+   resetting/powering on).
 2. Start the proxy on the machine that sees `/dev/ttyACM0`:
 
    ```bash
@@ -47,8 +48,22 @@ frames.
    ./pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
    ```
 
-`pm5flash` sends `CMD_HARDWARE_RESET` at the end. The proxy's serial handle
-becomes stale when the device re-enumerates; restart `pm5proxy`, then test:
+`pm5flash` sends `CMD_HARDWARE_RESET` at the end and the application starts.
+
+After that, the running application can enter the bootrom by itself:
+
+```bash
+./pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
+./pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
+```
+
+The device re-enumerates after each reset. `pm5proxy` opens the serial port
+for each client, so it does not need to be restarted. On dejima, the new
+`/dev/ttyACM0` node may be `root:dialout 0660`; see
+`docs/for-ai-agents/dejima-access.md` if the proxy reports `Permission
+denied`.
+
+Test the application:
 
 ```bash
 ./pm5ctl -port tcp://127.0.0.1:4000 ping

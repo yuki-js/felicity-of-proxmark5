@@ -1,7 +1,7 @@
 # Host tool
 
-`pm5ctl` is the host-side CLI. The first milestone is a fake device that
-answers `PING` and `GET_INFO`; USB serial comes after the protocol is stable.
+`pm5ctl` is the host-side CLI. It supports the in-memory fake device and a
+PM5 behind `pm5proxy`.
 
 ## Build and test
 
@@ -18,10 +18,20 @@ With no `-port`, the CLI uses the in-memory fake device. To use a PM5 behind
 ```bash
 go run ./cmd/proxy -serial /dev/ttyACM0 -listen 127.0.0.1:4000
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
+```
+
+`reboot-bootloader` asks the running PM5 application to reset into the
+bootrom. The device re-enumerates, so the current connection closes.
+
+```bash
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
+go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 -image ../firmware/build/firmware.bin
 ```
 
 `pm5proxy` is a byte bridge between the serial port and TCP. It serves one
-client at a time and does not parse PM3/PM5 frames.
+client at a time, opens the serial port for each client, and does not parse
+PM3/PM5 frames.
 
 `pm5flash` writes a raw fullimage through the PM5 bootrom, using the bootrom's
 OLD frames. It does not use the PM3 client.
