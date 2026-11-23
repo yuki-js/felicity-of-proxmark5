@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"net"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -20,6 +22,32 @@ func (f *fakePort) SetReadTimeout(time.Duration) error {
 func (f *fakePort) Close() error {
 	_ = f.r.Close()
 	return f.w.Close()
+}
+
+type retryWriter struct {
+	calls int
+	buf   bytes.Buffer
+}
+
+func (w *retryWriter) Write(p []byte) (int, error) {
+	w.calls++
+	if w.calls == 1 {
+		return 0, syscall.EAGAIN
+	}
+	return w.buf.Write(p)
+}
+
+func TestWriteAllRetriesEAGAIN(t *testing.T) {
+	w := &retryWriter{}
+	if err := writeAll(w, []byte("hello")); err != nil {
+		t.Fatalf("writeAll: %v", err)
+	}
+	if w.buf.String() != "hello" {
+		t.Fatalf("wrote %q, want hello", w.buf.String())
+	}
+	if w.calls < 2 {
+		t.Fatalf("write calls = %d, want at least 2", w.calls)
+	}
 }
 
 func TestProxyConn(t *testing.T) {

@@ -5,11 +5,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"io"
 	"log"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 
 	"go.bug.st/serial"
@@ -141,15 +143,28 @@ loop:
 }
 
 func writeAll(w io.Writer, p []byte) error {
+	deadline := time.Now().Add(5 * time.Second)
+
 	for len(p) > 0 {
 		n, err := w.Write(p)
-		if err != nil {
-			return err
+		if n > 0 {
+			p = p[n:]
 		}
-		if n == 0 {
-			return io.ErrShortWrite
+		if err == nil {
+			continue
 		}
-		p = p[n:]
+		if isRetryableWriteError(err) && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		return err
 	}
 	return nil
+}
+
+// The serial port is opened non-blocking. During USB enumeration, or while
+// the bootrom is still arming its OUT endpoint, a write can return EAGAIN.
+// Retry briefly instead of dropping the client.
+func isRetryableWriteError(err error) bool {
+	return errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK)
 }
