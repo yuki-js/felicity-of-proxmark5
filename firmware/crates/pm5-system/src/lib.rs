@@ -6,7 +6,7 @@
 
 use at32f4xx_pac as _;
 use panic_halt as _;
-use pm5_hal::{Button, Clock, Led, Leds, Reboot, Usb};
+use pm5_hal::{Button, Clock, Felica, Fpga, FpgaInfo, Led, Leds, Reboot, SscCapture, Usb};
 
 pub use cortex_m_rt;
 
@@ -20,6 +20,7 @@ impl System {
         unsafe {
             at32_spl_sys::board_init();
         }
+        pm5_fpga_sys::init();
         Self { usb_ok: false }
     }
 
@@ -136,6 +137,31 @@ impl Usb for System {
     }
 }
 
+impl Fpga for System {
+    fn fpga_info(&mut self) -> Option<FpgaInfo> {
+        pm5_fpga_sys::info().map(|(idcode, usercode, status)| FpgaInfo {
+            idcode,
+            usercode,
+            status,
+        })
+    }
+
+    fn ssc_test(&mut self, mode: u8) -> Option<SscCapture> {
+        let mut sample = [0u8; 32];
+        pm5_fpga_sys::ssc_test(mode, &mut sample).map(|(captured, remaining)| SscCapture {
+            captured,
+            remaining,
+            sample,
+        })
+    }
+}
+
+impl Felica for System {
+    fn felica_capture(&mut self, system_code: u16, raw: &mut [u8]) -> Option<usize> {
+        pm5_fpga_sys::felica_capture(system_code, raw)
+    }
+}
+
 /// The application runs after the system has brought up the board and USB.
 pub trait Application {
     /// Runs the application. The system never returns from this call.
@@ -195,6 +221,22 @@ impl Leds for Services {
 impl Button for Services {
     fn pressed(&mut self) -> bool {
         self.system.pressed()
+    }
+}
+
+impl Fpga for Services {
+    fn fpga_info(&mut self) -> Option<FpgaInfo> {
+        self.system.fpga_info()
+    }
+
+    fn ssc_test(&mut self, mode: u8) -> Option<SscCapture> {
+        self.system.ssc_test(mode)
+    }
+}
+
+impl Felica for Services {
+    fn felica_capture(&mut self, system_code: u16, raw: &mut [u8]) -> Option<usize> {
+        self.system.felica_capture(system_code, raw)
     }
 }
 

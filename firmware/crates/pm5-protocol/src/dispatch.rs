@@ -16,6 +16,25 @@ pub enum Dispatch {
     Reply(Frame),
     /// Encode and write this response, then reset into the bootrom.
     ReplyThenReboot(Frame),
+    /// Read the Gowin FPGA identification and reply with `FPGA_INFO`.
+    FpgaInfo {
+        /// Request sequence number.
+        sequence: u8,
+    },
+    /// Run one SSC test and reply with `FPGA_SSC_TEST`.
+    FpgaSscTest {
+        /// Request sequence number.
+        sequence: u8,
+        /// Capture mode from the request payload.
+        mode: u8,
+    },
+    /// Send a FeliCa polling request and reply with `FELICA_POLL`.
+    FelicaPoll {
+        /// Request sequence number.
+        sequence: u8,
+        /// System code from the request payload, defaulting to 0xFFFF.
+        system_code: u16,
+    },
 }
 
 /// Dispatches one request frame.
@@ -45,6 +64,25 @@ pub fn dispatch(request: &Frame) -> Dispatch {
             Frame::response(Command::RebootBootloader, request.sequence, &[])
                 .expect("empty response always fits"),
         ),
+        Command::FpgaInfo => Dispatch::FpgaInfo {
+            sequence: request.sequence,
+        },
+        Command::FpgaSscTest => Dispatch::FpgaSscTest {
+            sequence: request.sequence,
+            mode: request.payload().first().copied().unwrap_or(0),
+        },
+        Command::FelicaPoll => {
+            let payload = request.payload();
+            let system_code = if payload.len() >= 2 {
+                u16::from_le_bytes([payload[0], payload[1]])
+            } else {
+                0xffff
+            };
+            Dispatch::FelicaPoll {
+                sequence: request.sequence,
+                system_code,
+            }
+        }
         _ => Dispatch::Ignore,
     }
 }
@@ -102,8 +140,59 @@ mod tests {
             Dispatch::Ignore
         ));
         assert!(matches!(
-            dispatch(&Frame::request(Command::FelicaPoll, 3, &[]).unwrap()),
+            dispatch(&Frame::request(Command::Iso14443bReqB, 3, &[]).unwrap()),
             Dispatch::Ignore
+        ));
+    }
+
+    #[test]
+    fn fpga_info_is_an_action() {
+        let request = Frame::request(Command::FpgaInfo, 10, &[]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::FpgaInfo { sequence: 10 }
+        ));
+    }
+
+    #[test]
+    fn fpga_ssc_test_carries_the_mode() {
+        let request = Frame::request(Command::FpgaSscTest, 11, &[2]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::FpgaSscTest {
+                sequence: 11,
+                mode: 2
+            }
+        ));
+
+        let request = Frame::request(Command::FpgaSscTest, 12, &[]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::FpgaSscTest {
+                sequence: 12,
+                mode: 0
+            }
+        ));
+    }
+
+    #[test]
+    fn felica_poll_carries_the_system_code() {
+        let request = Frame::request(Command::FelicaPoll, 13, &[0x34, 0x12]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::FelicaPoll {
+                sequence: 13,
+                system_code: 0x1234
+            }
+        ));
+
+        let request = Frame::request(Command::FelicaPoll, 14, &[]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::FelicaPoll {
+                sequence: 14,
+                system_code: 0xffff
+            }
         ));
     }
 }

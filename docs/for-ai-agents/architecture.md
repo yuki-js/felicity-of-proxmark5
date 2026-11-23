@@ -30,18 +30,21 @@ The project owner has decided:
 ```text
 host tools (Go)              pm5ctl, pm5flash, pm5proxy
       |
-host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch
+host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch, payloads
       |
-application (pm5-app)        FelicityApp, protocol loop
+application (pm5-app)        FelicityApp, command loop, FeliCa parser use
       |
-services (pm5-system)        boot, USB byte pipe, LEDs, button, clock, reboot
+services (pm5-system)        boot, USB, LEDs, button, clock, reboot, FPGA, FeliCa
       |
-HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot
+HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Fpga, Felica
       |
-system crates                at32-spl-sys, at32-usb-sys
+system crates                at32-spl-sys, at32-usb-sys, pm5-fpga-sys
       |
-vendor C                     AT32 SPL, AT32 USB device library
+vendor C                     AT32 SPL, AT32 USB, Gowin JTAG, FPGA/SSC
 ```
+
+`pm5-firmware` is above the application: it is the final image crate that
+links `pm5-system` and `pm5-app` and owns `memory.x`.
 
 The RF transport will be shared because the SSC byte stream, field control,
 and time source are genuinely common. The protocols will not be shared.
@@ -64,9 +67,19 @@ hide exactly the information the firmware needs.
 - `pm5-system`: `no_std` system layer. It owns the reset entry macro,
   `boot`, `Application`, and `Services`. It also implements the `pm5-hal`
   traits for the board and re-exports the entry machinery.
-- `pm5-app`: the final binary. It implements `Application::run`, owns the
-  protocol decoder and response buffer, and names the application object.
-  It does not call board init, USB init, or the bootrom directly.
+- `pm5-felica`: `no_std` FeliCa polling parser and CRC. It follows the C
+  reference state machine: LSB-first SSC bytes, sync at a bit offset, both
+  polarities, false-sync resets, and the polling response checks. It has no
+  hardware dependency and is tested on the host.
+- `pm5-fpga-sys`: the FPGA/system C shim. It embeds the 221 KB bitstream,
+  owns the Gowin JTAG loader, the FPGA command SPI, and the SSC/DMA capture,
+  and exposes a narrow Rust API.
+- `pm5-app`: the application library. It implements `Application::run`, owns
+  the protocol decoder and response buffer, and uses `pm5-felica` to parse a
+  capture. It does not own the reset entry or the memory layout.
+- `pm5-firmware`: the final image crate. It owns `memory.x` and calls
+  `pm5_system::entry!(FelicityApp::new())`. `make build` targets this crate,
+  not `pm5-app`.
 
 The host tools stay in Go.
 
@@ -87,12 +100,17 @@ reset
 ```
 
 `pm5-system` provides `entry!`, which expands to the `cortex-m-rt` reset
-entry. The system owns the entry point; the final binary only supplies the
-application value:
+entry. The system owns the entry point; `pm5-firmware` is the only crate that
+names the application value:
 
 ```rust
 pm5_system::entry!(FelicityApp::new());
 ```
+
+`pm5-app` is a library. The firmware image crate exists so that the
+application does not own the reset vector, the linker script, or the flash
+layout, and so that the build target is the image rather than the application
+logic.
 
 This keeps the reset vector, startup, and recovery policy out of the
 application while still allowing the final crate to choose its application
@@ -113,6 +131,10 @@ configured state onto LED A. The system continues to poll the button for the
 - `Button`: `pressed`.
 - `Clock`: `delay_ms`.
 - `Reboot`: `reboot_to_bootloader`.
+- `Fpga`: `fpga_info` (loads the bitstream if needed) and `ssc_test`.
+- `Felica`: `felica_capture`, which sends one polling request and returns
+  the raw SSC window. The application parses it with `pm5-felica`; the system
+  does not depend on the parser.
 
 `Services::poll` services the system-owned bootrom escape. The application
 should call it once per main-loop iteration. Holding the button for two
@@ -136,24 +158,28 @@ works with both the C and Rust images during the transition.
 
 ## Testing
 
-- `make test` in `firmware/` runs `cargo test -p pm5-protocol` on the host.
+- `make test` in `firmware/` runs `cargo test -p pm5-felica -p pm5-protocol`
+  on the host.
 - `go test ./...` in `host/` covers the Go frame codec, TLV parser, transport,
   proxy, and flash path.
-- The FeliCa parser tests will use captured real-card data: the Tsukuba
-  student card poll response is the first fixture. They must cover a
-  byte-aligned stream, bit-shifted streams, false syncs, and CRC failures.
-  The stream is bit-reversed relative to the decoded frame because the FPGA
-  emits the demodulated bits LSB first.
-- When the FPGA/SSC path exists, test it with a fake `SscBus` on the host and
-  with `fpga-info`/`ssc-test`/`felica-poll` diagnostics on the target.
+- The FeliCa parser tests use the captured Tsukuba card response. They cover
+  a byte-aligned stream, bit-shifted streams, both polarities, false syncs,
+  and CRC failures. The stream is bit-reversed relative to the decoded frame
+  because the FPGA emits the demodulated bits LSB first.
+- The FPGA/SSC path is tested on the target with `fpga-info`, `ssc-test`
+  (FeliCa, sniff, probe, poll, probe-poll), and `felica-poll`.
+- `ssc-test poll` reports the raw SSC window. `ssc-test probe-poll` reports
+  the envelope window around the largest change, which distinguishes a card
+  that is not in the field from a demodulator that is not producing bits.
 
 ## Memory layout
 
 The PM5 bootrom occupies `0x08000000-0x08003fff` and jumps to
-`0x08004000`. The application links at `0x08004000` with `cortex-m-rt`.
-`crates/pm5-app/memory.x` reserves the last 32 bytes of RAM for the bootrom
-common area and sets the initial stack pointer to `0x2007ffd8`, matching the
-C firmware.
+`0x08004000`. The image links at `0x08004000` with `cortex-m-rt`.
+`crates/pm5-firmware/memory.x` reserves the last 32 bytes of RAM for the
+bootrom common area and sets the initial stack pointer to `0x2007ffd8`,
+matching the C firmware. The 221 KB FPGA bitstream is linked into `.rodata`,
+so the image is about 246 KB.
 
 The target is `thumbv7em-none-eabi` (soft float), matching the C toolchain in
 `reference/oldfirmware/`. The image is a raw `.bin`;
@@ -175,6 +201,8 @@ and the size before flashing.
 - Keep `pm5-hal` and `pm5-protocol` free of C types and `unsafe`.
 - Keep the boot sequence in `pm5-system`; add application-visible hardware
   through `Services` and `pm5-hal`, not by reaching into the C shims.
+- Keep `pm5-app` a library. `pm5-firmware` owns the reset entry, `memory.x`,
+  and the final image. Build `pm5-firmware`, not `pm5-app`.
 
 ## USB decision
 
@@ -200,9 +228,10 @@ add risk without helping the card protocols.
 5. Wire the host protocol and reach parity with `PING`, `GET_INFO`, and
    `REBOOT_BOOTLOADER`. Done.
 6. Implement `FPGA_INFO` and `FPGA_SSC_TEST`: FPGA bitstream load, JTAG
-   IDCODE/USERCODE, SSC/DMA capture.
-7. Implement `FELICA_POLL` and the FeliCa frame parser. Reach parity with the
-   C reference.
+   IDCODE/USERCODE, SSC/DMA capture. Done and verified on the PM5.
+7. Implement `FELICA_POLL` and the FeliCa frame parser. The parser and command
+   path are done and host-tested. The current PM5 session has not seen a card
+   response yet; verify the card position and the HF antenna connection.
 8. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
 9. Delete `reference/oldfirmware/` only after the Rust firmware has been
    stable on the real PM5.

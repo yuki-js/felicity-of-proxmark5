@@ -1,0 +1,8 @@
+[package]
+name = "pm5-felica"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FeliCa frame parser and polling diagnostics"
+
+[dependencies]

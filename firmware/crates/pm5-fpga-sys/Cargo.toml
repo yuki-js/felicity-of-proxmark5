@@ -1,0 +1,14 @@
+[package]
+name = "pm5-fpga-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "pm5_fpga"
+build = "build.rs"
+description = "PM5 FPGA bitstream load, Gowin JTAG, and SSC C shim"
+
+[dependencies]
+at32-spl-sys = { workspace = true }
+
+[build-dependencies]
+cc = "1"

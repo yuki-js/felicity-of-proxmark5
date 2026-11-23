@@ -3,12 +3,10 @@ name = "pm5-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-
-[[bin]]
-name = "felicity-pm5"
-path = "src/main.rs"
+description = "felicity-pm5 application logic"
 
 [dependencies]
+pm5-felica = { workspace = true }
 pm5-hal = { workspace = true }
 pm5-protocol = { workspace = true }
 pm5-system = { workspace = true }

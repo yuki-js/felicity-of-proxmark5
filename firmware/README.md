@@ -1,50 +1,64 @@
 # felicity-pm5 firmware
 
-Rust-based PM5 firmware. The current milestone is USB CDC and the host
-protocol:
+Rust-based PM5 firmware. The current milestone covers USB CDC, the host
+protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
 
-- Rust owns the final link and the reset entry (`pm5-system::entry!`).
-- The system layer owns the power latch, the 288 MHz clock, the boot window,
-  USB enumeration, LED A during boot, and the bootrom return.
-- The application sees only `Services`: the USB byte pipe, the four LEDs, the
-  button, time, and the reboot request.
-- `pm5-protocol` implements `PING`, TLV `GET_INFO`, and
-  `REBOOT_BOOTLOADER`. It is `no_std` and tested on the host.
-- The AT32 SPL and the vendor USB device stack are C static libraries behind
-  `at32-spl-sys` and `at32-usb-sys`.
+- `pm5-firmware` is the final image crate. It owns `memory.x`, the linker
+  entry, and the flashable `felicity-pm5.bin`.
+- `pm5-system` is the system layer. It owns the power latch, the 288 MHz
+  clock, the boot window, USB enumeration, LED A during boot, the bootrom
+  return, and the reset entry macro.
+- `pm5-app` is a library. It implements `Application::run` and the host
+  command loop. It does not own the reset entry or the memory layout.
+- `pm5-protocol` implements `PING`, TLV `GET_INFO`, `REBOOT_BOOTLOADER`,
+  `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL` dispatch.
+- `pm5-felica` is a `no_std` FeliCa frame parser. It handles the LSB-first
+  SSC stream, sync at a bit offset, both polarities, the CRC, and false
+  syncs. It is tested on the host with the captured Tsukuba card response.
+- `pm5-fpga-sys` embeds the 221 KB PM5 FPGA bitstream and owns the Gowin
+  JTAG loader, the FPGA command SPI, and the SSC/DMA capture.
+- `at32-spl-sys` and `at32-usb-sys` keep the AT32 SPL and the vendor USB
+  device stack behind handwritten C shims.
 
 ## Layout
 
 ```text
 crates/at32-spl-sys/   AT32 SPL, board C shim, vendor SPL under vendor/
 crates/at32-usb-sys/   AT32 USB device library, CDC shim, descriptors
-crates/pm5-hal/        hardware traits (Usb, Leds, Button, Clock, Reboot)
-crates/pm5-protocol/   host frame codec, TLV GET_INFO, dispatch
+crates/pm5-hal/        hardware traits and small service types
+crates/pm5-protocol/   host frame codec, TLV GET_INFO, dispatch, payloads
+crates/pm5-felica/     FeliCa polling frame parser and CRC
+crates/pm5-fpga-sys/   FPGA bitstream, Gowin JTAG, FPGA/SSC C shim
 crates/pm5-system/     entry!, boot, board, USB, Services
-crates/pm5-app/        final binary, FelicityApp, protocol loop
+crates/pm5-app/        application library, FelicityApp, command loop
+crates/pm5-firmware/   final binary, memory.x, entry! invocation
 ```
 
-The C shims are `crates/at32-spl-sys/shim/board.c` and
-`crates/at32-usb-sys/shim/usb_cdc.c`. Vendor code is copied under each
-`vendor/` directory; `reference/oldfirmware` is not compiled.
+The C shims are `crates/at32-spl-sys/shim/board.c`,
+`crates/at32-usb-sys/shim/usb_cdc.c`, and the files under
+`crates/pm5-fpga-sys/shim/`. Vendor code is copied under each `vendor/`
+directory; `reference/oldfirmware` is not compiled.
 
 ## Boot and ownership
 
 ```text
 reset
-  -> board: power latch, clock, GPIO, LEDs, button
+  -> pm5-system: board, power latch, clock, GPIO, LEDs, button
   -> recovery window (3 s, LED A blink; 1 s button hold -> bootrom)
   -> USB CDC init (failure: blink status, 2 s button hold -> bootrom)
   -> Services
-  -> FelicityApp::run
+  -> pm5-app: FelicityApp::run
 ```
 
-The application does not see the reset vector, the boot window, USB
-enumeration, or the bootrom mechanism. It can drive all four LEDs through
-`pm5_hal::Leds` and read the button through `pm5_hal::Button`. The system uses
-LED A before the application starts; after that, the application owns all
-four LEDs. The current application mirrors the USB configured state onto LED
-A.
+`pm5-firmware/src/main.rs` is only:
+
+```rust
+pm5_system::entry!(FelicityApp::new());
+```
+
+The application sees `Services`: USB bytes, all four LEDs, the button, time,
+reboot, FPGA access, and the FeliCa capture. The FPGA bitstream is loaded on
+first use; `FPGA_INFO` reads the Gowin IDCODE, USERCODE, and status.
 
 ## Build
 
@@ -61,16 +75,43 @@ The output is `build/felicity-pm5.bin`, linked at `0x08004000`.
 make test
 ```
 
-This runs the host-side `pm5-protocol` tests.
+This runs the host-side `pm5-felica` and `pm5-protocol` tests.
 
-## Flash
+## Flash and diagnostics
 
 Use `pm5flash` through the PM5 bootrom. The running application returns to
 the bootrom on `REBOOT_BOOTLOADER`, or on a 2-second button hold. The bootrom
 also accepts a button hold during power-up.
 
+After flashing:
+
+```sh
+pm5ctl ping
+pm5ctl info
+pm5ctl fpga-info
+pm5ctl ssc-test felica
+pm5ctl ssc-test probe
+pm5ctl ssc-test poll
+pm5ctl ssc-test probe-poll
+pm5ctl felica-poll
+```
+
+`ssc-test poll` sends one FeliCa poll and returns the raw SSC window.
+`ssc-test probe-poll` sends one poll and returns the envelope window around
+the largest change. These distinguish "no card in the field" from "the
+demodulator or SSC path is not producing bits".
+
+## Status
+
+The host and firmware paths are implemented and the FeliCa parser passes the
+captured-card tests. On the current PM5 session, `FPGA_INFO` and all SSC test
+modes run, but `FELICA_POLL` has not seen a card response yet. The raw SSC
+window is all zeros after the poll. Check the card position and the HF antenna
+connection before changing the parser or the FPGA sequence.
+
 ## Next
 
-1. `FPGA_INFO` and `FPGA_SSC_TEST` over the FPGA JTAG/SSC path.
-2. `FELICA_POLL` and the FeliCa frame parser.
-3. ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+1. Confirm the HF antenna connection and the card position, then rerun
+   `ssc-test probe-poll` and `felica-poll`.
+2. Add FeliCa read/write commands after polling works on the card.
+3. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.

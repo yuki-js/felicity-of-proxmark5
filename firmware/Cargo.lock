@@ -151,9 +151,30 @@ checksum = "a513e167849a384b7f9b746e517604398518590a9142f4846a32e3c2a4de7b11"
 name = "pm5-app"
 version = "0.1.0"
 dependencies = [
+ "pm5-felica",
  "pm5-hal",
  "pm5-protocol",
  "pm5-system",
+]
+
+[[package]]
+name = "pm5-felica"
+version = "0.1.0"
+
+[[package]]
+name = "pm5-firmware"
+version = "0.1.0"
+dependencies = [
+ "pm5-app",
+ "pm5-system",
+]
+
+[[package]]
+name = "pm5-fpga-sys"
+version = "0.1.0"
+dependencies = [
+ "at32-spl-sys",
+ "cc",
 ]
 
 [[package]]
@@ -174,6 +195,7 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "panic-halt",
+ "pm5-fpga-sys",
  "pm5-hal",
 ]
 

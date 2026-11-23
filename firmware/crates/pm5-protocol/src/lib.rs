@@ -9,6 +9,7 @@ mod command;
 mod dispatch;
 mod frame;
 mod info;
+mod payload;
 
 pub use command::Command;
 pub use dispatch::{Dispatch, dispatch};
@@ -17,8 +18,10 @@ pub use frame::{
     crc16_ccitt_false,
 };
 pub use info::{
-    INFO_BUILD, INFO_COMMANDS, INFO_FORMAT_VERSION, INFO_NAME, INFO_VERSION, encode_info,
+    INFO_BUILD, INFO_COMMANDS, INFO_FORMAT_VERSION, INFO_NAME, INFO_PROTOCOLS, INFO_VERSION,
+    encode_info,
 };
+pub use payload::{encode_felica_poll, encode_fpga_info, encode_fpga_ssc};
 
 #[cfg(test)]
 extern crate std;

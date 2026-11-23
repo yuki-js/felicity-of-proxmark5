@@ -27,6 +27,9 @@ fn main() {
     build.define("PWC_MODULE_ENABLED", None);
     build.define("FLASH_MODULE_ENABLED", None);
     build.define("MISC_MODULE_ENABLED", None);
+    build.define("SPI_MODULE_ENABLED", None);
+    build.define("DMA_MODULE_ENABLED", None);
+    build.define("TMR_MODULE_ENABLED", None);
     build.define("USB_MODULE_ENABLED", None);
 
     build.include(&vendor);
@@ -35,10 +38,13 @@ fn main() {
     build.include(vendor.join("drivers/inc"));
 
     build.file(vendor.join("drivers/src/at32f435_437_crm.c"));
+    build.file(vendor.join("drivers/src/at32f435_437_dma.c"));
     build.file(vendor.join("drivers/src/at32f435_437_flash.c"));
     build.file(vendor.join("drivers/src/at32f435_437_gpio.c"));
     build.file(vendor.join("drivers/src/at32f435_437_misc.c"));
     build.file(vendor.join("drivers/src/at32f435_437_pwc.c"));
+    build.file(vendor.join("drivers/src/at32f435_437_spi.c"));
+    build.file(vendor.join("drivers/src/at32f435_437_tmr.c"));
     build.file(vendor.join("drivers/src/at32f435_437_usb.c"));
     build.file(vendor.join("cmsis/cm4/device_support/system_at32f435_437.c"));
     build.file("shim/board.c");

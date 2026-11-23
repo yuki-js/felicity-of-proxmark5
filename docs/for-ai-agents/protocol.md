@@ -34,10 +34,10 @@ answered with `0x81`.
 | `0x01` | `0x81` | `PING` | empty | implemented |
 | `0x02` | `0x82` | `GET_INFO` | response: TLV | implemented |
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty | implemented |
-| `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, state u8, len u16, crc_ok u8, raw_len u8, raw 16, IDm 8, PMm 8 | reserved |
+| `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, state u8, len u16, crc_ok u8, raw_len u8, raw 16, IDm 8, PMm 8 | implemented |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | reserved | reserved |
-| `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) | reserved |
-| `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes | reserved |
+| `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) | implemented |
+| `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes | implemented |
 
 ## GET_INFO
 
@@ -64,8 +64,8 @@ Entry types:
 | `0x20` | u8 | command id implemented by this firmware |
 
 The current firmware reports `name=felicity-pm5`, `build=rust`,
-`version=0x00000100`, and commands `0x01`, `0x02`, `0x0f`. It reports no
-protocols yet.
+`version=0x00000100`, protocol `0x01` (FeliCa), and commands `0x01`, `0x02`,
+`0x0f`, `0x10`, `0x30`, `0x31`.
 
 The Go host accepts both formats. If the first payload byte is `{`, it
 parses the C reference firmware's JSON:
@@ -87,28 +87,40 @@ bootrom's OLD flashing protocol.
 
 A 2-second button hold in the application has the same effect.
 
-## Reserved commands
+## FPGA and FeliCa commands
 
-`FPGA_INFO` will load the embedded PM5 FPGA bitstream on first use, then read
+`FPGA_INFO` loads the embedded PM5 FPGA bitstream on first use, then reads
 the Gowin IDCODE, USERCODE, and status register over JTAG. The first call can
 take about a second. A status of `0xffffffff` means the bitstream did not
-load.
+load. The verified PM5 reports `idcode=0x1100381b`, `usercode=0x00004e9b`,
+and `status=0x0001f020`.
 
-`FPGA_SSC_TEST` will configure the FPGA for one of two HF modes and capture
-bytes from the SSC/DMA path:
+`FPGA_SSC_TEST` configures the FPGA for one of these modes and captures bytes
+from the SSC/DMA path:
 
 - mode 0: ISO18092/FeliCa reader/listen, 8-bit SSC
 - mode 1: HF sniff, 16-bit SSC
 - mode 2: ISO18092 envelope probe, 8-bit SSC
+- mode 3: send one FeliCa poll and return the raw SSC window
+- mode 4: send one FeliCa poll and return the envelope window around the
+  largest change
 
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
-The FPGA mode is turned off before the response is sent.
+For modes 3 and 4, `remaining` is the first non-zero offset or the envelope
+window offset. The FPGA mode is turned off before the response is sent.
 
-`FELICA_POLL` will send a 212 kbps FeliCa Polling request with timeslot 0.
-The response status is 0 for success, 1 for no or invalid card response, and
-2 for a local FPGA/setup error. `state`, `len`, `crc_ok`, and the raw SSC
-bytes from the first non-zero byte (where the parser starts looking for the
-sync pattern) are diagnostics for the frame parser.
+`FELICA_POLL` sends a 212 kbps FeliCa Polling request with timeslot 0, then
+captures the raw SSC window. The Rust `pm5-felica` parser skips leading
+zeros, finds the sync at a bit offset in either polarity, checks the length
+and CRC, and returns IDm and PMm. The response status is 0 for success, 1 for
+no or invalid card response, and 2 for a local FPGA/setup error. `state`,
+`len`, `crc_ok`, and the first raw SSC bytes from the first non-zero sample
+are diagnostics.
+
+On the current PM5 session, `FPGA_INFO` and all SSC modes run, but no card
+response has been observed yet: the raw window after the poll is all zeros.
+Check the card position and the HF antenna connection before changing the
+parser or the FPGA sequence.
 
 `ISO14443B_REQB` is defined here but not implemented yet.
 
@@ -117,5 +129,7 @@ sync pattern) are diagnostics for the frame parser.
 The command numbers are shared by `host/internal/protocol/frame.go` and
 `firmware/crates/pm5-protocol/src/command.rs`. The TLV layout is in
 `firmware/crates/pm5-protocol/src/info.rs` and
-`host/internal/device/info.go`. Change both sides together and update the
-tests.
+`host/internal/device/info.go`. The fixed payloads are in
+`firmware/crates/pm5-protocol/src/payload.rs`. The FeliCa parser is in
+`firmware/crates/pm5-felica/src/lib.rs`. Change both sides together and
+update the tests.
