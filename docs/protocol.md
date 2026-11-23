@@ -35,8 +35,13 @@ answered with `0x81`.
 `GET_INFO` returns:
 
 ```json
-{"name":"pm5-felica-nfcb","felica":true,"nfcb":true}
+{"name":"pm5-felica-nfcb","felica":false,"nfcb":false}
 ```
+
+The first firmware implements only USB CDC, `PING`, and `GET_INFO`; it
+reports `false` for both RF capabilities until `FELICA_POLL` and
+`ISO14443B_REQB` are implemented. The in-memory fake device used by the host
+tests reports `true` so the host path can be tested independently.
 
 `FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
 the host or firmware yet. They are the next milestones.

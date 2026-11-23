@@ -30,16 +30,6 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:4000", "TCP listen address")
 	flag.Parse()
 
-	port, err := serial.Open(*serialPath, &serial.Mode{BaudRate: *baud})
-	if err != nil {
-		log.Fatalf("open %s: %v", *serialPath, err)
-	}
-	defer port.Close()
-
-	if err := port.SetReadTimeout(100 * time.Millisecond); err != nil {
-		log.Fatalf("set read timeout on %s: %v", *serialPath, err)
-	}
-
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatalf("listen %s: %v", *listen, err)
@@ -54,8 +44,40 @@ func main() {
 			log.Printf("accept: %v", err)
 			continue
 		}
+
+		// Open the serial port per client. The PM5 disconnects when the
+		// bootrom resets into the application, so a handle opened before the
+		// reset must not be reused after it.
+		port, err := openSerialWithRetry(*serialPath, *baud)
+		if err != nil {
+			log.Printf("open %s: %v", *serialPath, err)
+			_ = conn.Close()
+			continue
+		}
+
 		proxyConn(conn, port)
+		_ = port.Close()
 	}
+}
+
+func openSerialWithRetry(path string, baud int) (serialPort, error) {
+	const attempts = 20
+	const delay = 250 * time.Millisecond
+
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		port, err := serial.Open(path, &serial.Mode{BaudRate: baud})
+		if err == nil {
+			if err := port.SetReadTimeout(100 * time.Millisecond); err != nil {
+				_ = port.Close()
+				return nil, err
+			}
+			return port, nil
+		}
+		lastErr = err
+		time.Sleep(delay)
+	}
+	return nil, lastErr
 }
 
 func proxyConn(conn net.Conn, port serialPort) {

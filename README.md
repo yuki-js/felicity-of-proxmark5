@@ -24,12 +24,24 @@ reference/upstream-proxmark3  pinned upstream source for reference
 
 The host side has `pm5ctl`, `pm5flash`, and `pm5proxy`. `pm5ctl` supports the
 in-memory fake device and `tcp://`; `pm5flash` writes a raw image through the
-PM5 bootrom; `pm5proxy` bridges a serial port to TCP. The firmware is next.
+PM5 bootrom; `pm5proxy` bridges a serial port to TCP.
+
+The first firmware implements USB CDC, `PING`, and `GET_INFO` only. It builds
+to a raw image at `firmware/build/firmware.bin`; see `firmware/README.md`.
 
 ```bash
 cd host
 go test ./...
 go run ./cmd/pm5ctl ping
-go run ./cmd/proxy -serial /dev/ttyACM0 -listen 127.0.0.1:4000
+
+cd ../firmware
+make
+make test
+```
+
+Once the firmware is flashed and the proxy is running:
+
+```bash
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
 ```

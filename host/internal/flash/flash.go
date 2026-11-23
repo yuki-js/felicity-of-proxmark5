@@ -140,19 +140,21 @@ func Flash(rw io.ReadWriter, image []byte, opt Options) error {
 		return fmt.Errorf("flash: bootrom does not support CMD_START_FLASH (flags 0x%x)", flags)
 	}
 
-	if err := command(rw, CmdChipType, [3]uint64{}, nil); err != nil {
-		return err
-	}
-	setDeadline(rw, time.Now().Add(opt.Timeout))
-	chip, err := readOldFrame(rw)
-	if err != nil {
-		return fmt.Errorf("flash: read chip type: %w", err)
-	}
-	if chip.Cmd != CmdChipType {
-		return unexpectedFrame(chip)
-	}
-	if chip.Arg[0] != MainChipTypeAT32 {
-		return fmt.Errorf("flash: chip type is %d, want AT32 (%d)", chip.Arg[0], MainChipTypeAT32)
+	if flags&FlagChipType != 0 {
+		if err := command(rw, CmdChipType, [3]uint64{}, nil); err != nil {
+			return err
+		}
+		setDeadline(rw, time.Now().Add(opt.Timeout))
+		chip, err := readOldFrame(rw)
+		if err != nil {
+			return fmt.Errorf("flash: read chip type: %w", err)
+		}
+		if chip.Cmd != CmdChipType {
+			return unexpectedFrame(chip)
+		}
+		if chip.Arg[0] != MainChipTypeAT32 {
+			return fmt.Errorf("flash: chip type is %d, want AT32 (%d)", chip.Arg[0], MainChipTypeAT32)
+		}
 	}
 
 	if err := command(rw, CmdStartFlash, [3]uint64{uint64(opt.Addr), uint64(opt.End), 0}, nil); err != nil {
