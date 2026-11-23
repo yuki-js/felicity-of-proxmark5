@@ -10,6 +10,12 @@ The FPGA bitstream is embedded in the image. `FPGA_INFO` loads it on first
 use and reads the Gowin IDCODE, USERCODE, and status over JTAG. FeliCa and
 ISO14443B are not implemented yet.
 
+Verified on the real PM5:
+
+```text
+idcode=0x1100381b usercode=0x00004e9b status=0x0001f020
+```
+
 ## Build
 
 The build uses the pinned AT32 HAL under
