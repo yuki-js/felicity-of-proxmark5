@@ -1,3 +1,6 @@
 [submodule "reference/upstream-proxmark3"]
 	path = reference/upstream-proxmark3
 	url = https://github.com/RfidResearchGroup/proxmark3.git
+[submodule "reference/felica-rs"]
+	path = reference/felica-rs
+	url = https://github.com/soltia48/felica-rs

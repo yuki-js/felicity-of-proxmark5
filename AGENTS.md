@@ -4,7 +4,7 @@
 
 - PM5 only. FeliCa at 212 kbps and ISO14443B / ISO 7816-4 APDU.
 - No PM3, PM3 NG, `pm3` client, LF, iCLASS, Legic, or ISO15693.
-- `reference/upstream-proxmark3` is read-only.
+- `reference/upstream-proxmark3` and `reference/felica-rs` are read-only.
 - Host code is Go; firmware is C.
 
 ## Must
@@ -40,8 +40,10 @@
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
-- Modify `reference/upstream-proxmark3`.
-- Run `make` in `reference/upstream-proxmark3` or any of its subdirectories.
+- Modify `reference/upstream-proxmark3` or `reference/felica-rs`.
+- Run `make` or `cargo` in `reference/upstream-proxmark3` or
+  `reference/felica-rs`, or in any of their subdirectories. Build a copy in a
+  work directory when a build is needed.
 - Add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
 
 The restriction applies only to dejima. Repository work is not restricted.
