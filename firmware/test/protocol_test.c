@@ -48,11 +48,23 @@ static int fake_ssc(uint8_t mode, uint16_t *captured, uint16_t *remaining,
     return 0;
 }
 
-static int fake_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
+static int fake_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm,
+                            fpga_felica_poll_result_t *result) {
     (void)system_code;
+    memset(result, 0, sizeof(*result));
     if (poll_fail) {
+        result->status = 1;
         return 1;
     }
+    result->status = 0;
+    result->state = 5;
+    result->len = 22;
+    result->crc_ok = 1;
+    result->raw_len = 4;
+    result->raw[0] = 0xde;
+    result->raw[1] = 0xad;
+    result->raw[2] = 0xbe;
+    result->raw[3] = 0xef;
     memset(idm, 0x11, 8);
     memset(pmm, 0x22, 8);
     return 0;
@@ -334,7 +346,7 @@ static int test_fpga_ssc_failure(void) {
 
 static int test_felica_poll(void) {
     uint8_t frame[32];
-    uint8_t want[17];
+    uint8_t want[38];
     uint8_t system_code[2] = {0xff, 0xff};
     size_t n = make_frame(frame, 0x10, 16, system_code, sizeof(system_code));
 
@@ -344,15 +356,25 @@ static int test_felica_poll(void) {
         fprintf(stderr, "felica_poll: tx_count = %d\n", tx_count);
         return -1;
     }
+    memset(want, 0, sizeof(want));
     want[0] = 0;
-    memset(&want[1], 0x11, 8);
-    memset(&want[9], 0x22, 8);
+    want[1] = 5;
+    want[2] = 22;
+    want[3] = 0;
+    want[4] = 1;
+    want[5] = 4;
+    want[6] = 0xde;
+    want[7] = 0xad;
+    want[8] = 0xbe;
+    want[9] = 0xef;
+    memset(&want[22], 0x11, 8);
+    memset(&want[30], 0x22, 8);
     return check_response(0x10, 16, want, sizeof(want));
 }
 
 static int test_felica_poll_failure(void) {
     uint8_t frame[32];
-    uint8_t want[17] = {0};
+    uint8_t want[38] = {0};
     uint8_t system_code[2] = {0xff, 0xff};
     size_t n = make_frame(frame, 0x10, 17, system_code, sizeof(system_code));
 

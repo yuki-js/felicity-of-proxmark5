@@ -28,6 +28,12 @@ func TestFelicaPollFake(t *testing.T) {
 	if poll.Status != 0 {
 		t.Fatalf("Status = %d", poll.Status)
 	}
+	if poll.State != 5 || poll.Len != 22 || !poll.CRCOK {
+		t.Fatalf("diagnostics = state %d len %d crc %t", poll.State, poll.Len, poll.CRCOK)
+	}
+	if len(poll.Raw) != 4 || poll.Raw[0] != 0xde {
+		t.Fatalf("Raw = % x", poll.Raw)
+	}
 	if poll.IDm[0] != 0x01 || poll.IDm[7] != 0x08 {
 		t.Fatalf("IDm = % x", poll.IDm)
 	}

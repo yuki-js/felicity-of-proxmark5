@@ -10,6 +10,7 @@
 #include "at32f435_437_dma.h"
 #include "at32f435_437_gpio.h"
 #include "at32f435_437_spi.h"
+#include "at32f435_437_tmr.h"
 
 /* SSC: SPI4 in TI slave mode, clocked by the FPGA.
  * Command: SPI3 master, 16-bit command/data words. */
@@ -388,6 +389,37 @@ static void dma_rx_start(uint8_t *buf, uint16_t len_bytes, uint8_t width) {
     SSC_DMA_CHANNEL->ctrl_bit.chen = 1;
 }
 
+static void ssc_clock_start(void) {
+    gpio_init_type gpio_init_struct = {0};
+    tmr_input_config_type input = {0};
+
+    crm_periph_clock_enable(CRM_GPIOB_PERIPH_CLOCK, TRUE);
+    crm_periph_clock_enable(CRM_TMR2_PERIPH_CLOCK, TRUE);
+
+    gpio_init_struct.gpio_mode = GPIO_MODE_MUX;
+    gpio_init_struct.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
+    gpio_init_struct.gpio_pull = GPIO_PULL_NONE;
+    gpio_init_struct.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
+    gpio_init_struct.gpio_pins = GPIO_PINS_3;
+    gpio_init(GPIOB, &gpio_init_struct);
+    gpio_pin_mux_config(GPIOB, GPIO_PINS_SOURCE3, GPIO_MUX_1);
+
+    input.input_channel_select = TMR_SELECT_CHANNEL_2;
+    input.input_mapped_select = TMR_CC_CHANNEL_MAPPED_DIRECT;
+    input.input_polarity_select = TMR_INPUT_RISING_EDGE;
+    tmr_input_channel_init(TMR2, &input, TMR_CHANNEL_INPUT_DIV_1);
+    tmr_trigger_input_select(TMR2, TMR_SUB_INPUT_SEL_C2DF2);
+    tmr_sub_mode_select(TMR2, TMR_SUB_EXTERNAL_CLOCK_MODE_A);
+    tmr_32_bit_function_enable(TMR2, TRUE);
+    tmr_base_init(TMR2, UINT32_MAX - 1, 0);
+    tmr_cnt_dir_set(TMR2, TMR_COUNT_UP);
+    tmr_counter_enable(TMR2, TRUE);
+}
+
+static uint32_t ssc_clock_get(void) {
+    return TMR2->cval;
+}
+
 static int ssc_tx_byte(uint8_t value) {
     for (uint32_t i = 0; i < 1000000; i++) {
         if ((SSC_SPI->sts & SPI_I2S_TDBE_FLAG) != 0) {
@@ -399,13 +431,26 @@ static int ssc_tx_byte(uint8_t value) {
     return -1;
 }
 
-int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
+int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm,
+                     fpga_felica_poll_result_t *result) {
     uint8_t frame_buffer[FELICA_MAX_RF_FRAME_SIZE];
     felica_frame_t frame;
     uint8_t poll[10] = {0xb2, 0x4d, 0x06, FELICA_CMD_POLLING, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00};
     uint16_t crc;
 
+    if (result != 0) {
+        result->status = 1;
+        result->state = FELICA_STATE_UNSYNCD;
+        result->len = 0;
+        result->crc_ok = 0;
+        result->raw_len = 0;
+        memset(result->raw, 0, sizeof(result->raw));
+    }
+
     if (fpga_load() != 0) {
+        if (result != 0) {
+            result->status = 2;
+        }
         return -1;
     }
 
@@ -417,6 +462,15 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
     cmd_send(FPGA_CMD_SET_CONFREG,
              FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER);
     board_delay_ms(100);
+    ssc_clock_start();
+
+    /* Start the preamble on an SSC byte boundary, as the upstream reader
+     * does, so the FPGA does not sample a partially shifted first byte. */
+    {
+        uint32_t target = (ssc_clock_get() & ~7u) + 8;
+        for (uint32_t i = 0; i < 1000000 && ssc_clock_get() < target; i++) {
+        }
+    }
 
     poll[4] = (uint8_t)(system_code >> 8);
     poll[5] = (uint8_t)system_code;
@@ -438,6 +492,14 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
             return -1;
         }
     }
+    /* Two trailing zeros give the FPGA time to finish the last frame byte
+     * before the configuration word switches from modulation to listening. */
+    for (int i = 0; i < 2; i++) {
+        if (ssc_tx_byte(0x00) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+    }
 
     cmd_send(FPGA_CMD_SET_CONFREG,
              FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER | FPGA_HF_ISO18092_FLAG_NOMOD);
@@ -450,11 +512,20 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
     for (uint32_t i = 0; i < 2000000 && frame.state != FELICA_STATE_FULL; i++) {
         if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
             uint8_t value = (uint8_t)SSC_SPI->dt;
+            if (result != 0 && result->raw_len < sizeof(result->raw)) {
+                result->raw[result->raw_len++] = value;
+            }
             felica_process_byte(&frame, value);
         }
     }
 
     cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+
+    if (result != 0) {
+        result->state = frame.state;
+        result->len = frame.len;
+        result->crc_ok = frame.crc_ok ? 1 : 0;
+    }
 
     if (frame.state != FELICA_STATE_FULL || !frame.crc_ok || frame.len < 20 ||
             frame.frame[3] != FELICA_RES_POLLING) {
@@ -463,6 +534,9 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
 
     memcpy(idm, frame.frame + 4, 8);
     memcpy(pmm, frame.frame + 12, 8);
+    if (result != 0) {
+        result->status = 0;
+    }
     return 0;
 }
 

@@ -115,19 +115,34 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
             uint16_t system_code = 0xffff;
             uint8_t idm[8] = {0};
             uint8_t pmm[8] = {0};
-            uint8_t payload[17];
-            int result = 1;
+            uint8_t out[38];
+            fpga_felica_poll_result_t result;
+            int rc = 1;
 
+            memset(&result, 0, sizeof(result));
+            result.status = 1;
             if (len >= 2) {
                 system_code = (uint16_t)payload[0] | (uint16_t)((uint16_t)payload[1] << 8);
             }
             if (felica_poll_fn != 0) {
-                result = felica_poll_fn(system_code, idm, pmm);
+                rc = felica_poll_fn(system_code, idm, pmm, &result);
             }
-            payload[0] = result == 0 ? 0 : (result < 0 ? 2 : 1);
-            memcpy(&payload[1], idm, sizeof(idm));
-            memcpy(&payload[9], pmm, sizeof(pmm));
-            send_response(command, sequence, payload, sizeof(payload));
+            if (rc < 0) {
+                result.status = 2;
+            } else if (rc > 0) {
+                result.status = 1;
+            } else {
+                result.status = 0;
+            }
+            out[0] = result.status;
+            out[1] = result.state;
+            put_u16_le(&out[2], result.len);
+            out[4] = result.crc_ok;
+            out[5] = result.raw_len;
+            memcpy(&out[6], result.raw, sizeof(result.raw));
+            memcpy(&out[22], idm, sizeof(idm));
+            memcpy(&out[30], pmm, sizeof(pmm));
+            send_response(command, sequence, out, sizeof(out));
             break;
         }
         case PM5_CMD_FPGA_INFO: {

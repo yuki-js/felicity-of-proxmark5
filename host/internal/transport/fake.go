@@ -38,11 +38,16 @@ func serveFake(conn net.Conn) {
 			// The real device acknowledges and then resets. The fake keeps the
 			// connection open so the host-side round trip can be tested.
 		case protocol.CmdFelicaPoll:
-			resp.Payload = []byte{
-				0x00,
-				0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-				0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
-			}
+			payload := make([]byte, 38)
+			payload[0] = 0
+			payload[1] = 5
+			payload[2] = 22
+			payload[4] = 1
+			payload[5] = 4
+			copy(payload[6:10], []byte{0xde, 0xad, 0xbe, 0xef})
+			copy(payload[22:30], []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08})
+			copy(payload[30:38], []byte{0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18})
+			resp.Payload = payload
 		case protocol.CmdFPGAInfo:
 			resp.Payload = []byte{
 				0x1b, 0x28, 0x00, 0x09,

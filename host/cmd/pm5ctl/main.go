@@ -67,7 +67,8 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		fmt.Printf("status=%d idm=% x pmm=% x\n", poll.Status, poll.IDm, poll.PMm)
+		fmt.Printf("status=%d state=%d len=%d crc=%t raw=% x idm=% x pmm=% x\n",
+			poll.Status, poll.State, poll.Len, poll.CRCOK, poll.Raw, poll.IDm, poll.PMm)
 		if poll.Status != 0 {
 			fail(fmt.Errorf("FeliCa polling failed (status %d)", poll.Status))
 		}

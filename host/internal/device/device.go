@@ -134,6 +134,10 @@ func (d *Device) FPGAInfo() (FPGAInfo, error) {
 // FelicaPoll is the result of a FeliCa Polling request.
 type FelicaPoll struct {
 	Status uint8
+	State  uint8
+	Len    uint16
+	CRCOK  bool
+	Raw    []byte
 	IDm    [8]byte
 	PMm    [8]byte
 }
@@ -145,13 +149,21 @@ func (d *Device) FelicaPoll(systemCode uint16) (FelicaPoll, error) {
 	if err != nil {
 		return FelicaPoll{}, err
 	}
-	if len(resp.Payload) != 17 {
-		return FelicaPoll{}, fmt.Errorf("felica poll: payload length = %d, want 17", len(resp.Payload))
+	if len(resp.Payload) != 38 {
+		return FelicaPoll{}, fmt.Errorf("felica poll: payload length = %d, want 38", len(resp.Payload))
 	}
 	var out FelicaPoll
 	out.Status = resp.Payload[0]
-	copy(out.IDm[:], resp.Payload[1:9])
-	copy(out.PMm[:], resp.Payload[9:17])
+	out.State = resp.Payload[1]
+	out.Len = uint16(resp.Payload[2]) | uint16(resp.Payload[3])<<8
+	out.CRCOK = resp.Payload[4] != 0
+	rawLen := int(resp.Payload[5])
+	if rawLen > 16 {
+		rawLen = 16
+	}
+	out.Raw = append([]byte(nil), resp.Payload[6:6+rawLen]...)
+	copy(out.IDm[:], resp.Payload[22:30])
+	copy(out.PMm[:], resp.Payload[30:38])
 	return out, nil
 }
 

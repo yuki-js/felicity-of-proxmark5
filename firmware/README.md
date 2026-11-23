@@ -8,8 +8,9 @@ PM5-only firmware. The first milestone is deliberately small:
 
 The FPGA bitstream is embedded in the image. `FPGA_INFO` loads it on first
 use and reads the Gowin IDCODE, USERCODE, and status over JTAG.
-`FELICA_POLL` sends a 212 kbps Polling request and returns IDm/PMm.
-ISO14443B is not implemented yet.
+`FELICA_POLL` sends a 212 kbps Polling request and returns IDm/PMm plus the
+parser state and a raw SSC sample for diagnosis. ISO14443B is not
+implemented yet.
 
 Verified on the real PM5:
 

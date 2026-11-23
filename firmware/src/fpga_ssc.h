@@ -14,8 +14,20 @@ enum {
 int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
                   uint8_t *sample, uint16_t sample_len);
 
+typedef struct {
+    uint8_t status;
+    uint8_t state;
+    uint16_t len;
+    uint8_t crc_ok;
+    uint8_t raw_len;
+    uint8_t raw[16];
+} fpga_felica_poll_result_t;
+
 /* Send one FeliCa Polling request and copy the IDm/PMm from the response.
- * Returns 0 on success, 1 on no/invalid response, -1 on hardware setup error. */
-int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm);
+ * Returns 0 on success, 1 on no/invalid response, -1 on hardware setup error.
+ * The result also carries the parser state and the first raw SSC bytes for
+ * diagnostics. */
+int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm,
+                     fpga_felica_poll_result_t *result);
 
 #endif
