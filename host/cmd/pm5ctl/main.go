@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -80,6 +80,8 @@ func main() {
 				mode = 0
 			case "sniff":
 				mode = 1
+			case "probe":
+				mode = 2
 			default:
 				flag.Usage()
 				os.Exit(2)
@@ -89,7 +91,17 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		fmt.Printf("mode=%d captured=%d remaining=%d sample=% x\n", mode, ssc.Captured, ssc.Remaining, ssc.Sample)
+		sampleMin, sampleMax := byte(255), byte(0)
+		for _, value := range ssc.Sample {
+			if value < sampleMin {
+				sampleMin = value
+			}
+			if value > sampleMax {
+				sampleMax = value
+			}
+		}
+		fmt.Printf("mode=%d captured=%d remaining=%d min=%d max=%d spread=%d sample=% x\n",
+			mode, ssc.Captured, ssc.Remaining, sampleMin, sampleMax, int(sampleMax)-int(sampleMin), ssc.Sample)
 	case "reboot-bootloader":
 		if err := d.RebootBootloader(); err != nil {
 			fail(err)

@@ -61,12 +61,14 @@ bytes from the SSC/DMA path:
 
 - mode 0: ISO18092/FeliCa reader/listen, 8-bit SSC
 - mode 1: HF sniff, 16-bit SSC
+- mode 2: ISO18092 envelope probe, 8-bit SSC
 
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
 The FPGA mode is turned off before the response is sent.
 
 `FELICA_POLL` sends a 212 kbps FeliCa Polling request with timeslot 0. The
 response status is 0 for success, 1 for no or invalid card response, and 2
-for a local FPGA/setup error. `state`, `len`, `crc_ok`, and the first raw
-SSC bytes are diagnostics for the frame parser. `ISO14443B_REQB` is defined
-here but not implemented yet.
+for a local FPGA/setup error. `state`, `len`, `crc_ok`, and the raw SSC
+bytes from the first non-zero byte (where the parser starts looking for the
+sync pattern) are diagnostics for the frame parser. `ISO14443B_REQB` is
+defined here but not implemented yet.

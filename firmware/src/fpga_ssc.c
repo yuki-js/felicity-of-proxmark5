@@ -32,6 +32,7 @@
 #define FPGA_MAJOR_MODE_OFF         (7u << 6)
 #define FPGA_HF_ISO18092_FLAG_NOMOD (1u)
 #define FPGA_HF_ISO18092_FLAG_READER (4u)
+#define FPGA_HF_ISO18092_FLAG_PROBE (8u)
 
 #define SSC_FRAME_PIN       GPIO_PINS_6
 #define SSC_FRAME_SOURCE    GPIO_PINS_SOURCE6
@@ -63,6 +64,8 @@
 #define FELICA_SYNC_16BIT   0xb24d
 #define FELICA_CMD_POLLING  0x00
 #define FELICA_RES_POLLING  0x01
+/* sync 2 + length 1 + command 1 + IDm 8 + PMm 8 + CRC 2 */
+#define FELICA_POLL_RESPONSE_LEN 22
 
 enum {
     FELICA_STATE_UNSYNCD,
@@ -459,10 +462,19 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm,
     cmd_spi_init();
     ssc_init(1);
 
+    /* Field on without modulation while the card powers up, as the upstream
+     * reader does. The transmitter is enabled by the conf word written just
+     * before the preamble. */
     cmd_send(FPGA_CMD_SET_CONFREG,
-             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER);
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
+                 FPGA_HF_ISO18092_FLAG_NOMOD);
     board_delay_ms(100);
     ssc_clock_start();
+
+    /* The upstream reader writes the configuration word again immediately
+     * before a transfer. This resets the FPGA's modulation/preamble state. */
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER);
 
     /* Start the preamble on an SSC byte boundary, as the upstream reader
      * does, so the FPGA does not sample a partially shifted first byte. */
@@ -509,26 +521,65 @@ int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm,
     }
 
     felica_frame_reset(&frame, frame_buffer);
-    for (uint32_t i = 0; i < 2000000 && frame.state != FELICA_STATE_FULL; i++) {
-        if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
-            uint8_t value = (uint8_t)SSC_SPI->dt;
-            if (result != 0 && result->raw_len < sizeof(result->raw)) {
-                result->raw[result->raw_len++] = value;
+    uint8_t last_state = FELICA_STATE_UNSYNCD;
+    uint16_t last_len = 0;
+    uint8_t last_crc_ok = 0;
+    bool got_frame = false;
+
+    for (uint32_t i = 0; i < 2000000; i++) {
+        if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) == 0) {
+            continue;
+        }
+        uint8_t value = (uint8_t)SSC_SPI->dt;
+        /* The demodulator outputs zeros until the card answers. Start the
+         * sample at the first non-zero byte, where the parser starts looking
+         * for the sync pattern. */
+        if (result != 0 && result->raw_len < sizeof(result->raw) &&
+                (result->raw_len != 0 || value != 0)) {
+            result->raw[result->raw_len++] = value;
+        }
+        felica_process_byte(&frame, value);
+
+        /* The demodulator emits noise before the card answer. A false sync
+         * in that noise yields an implausible length or command. Drop it
+         * before it consumes the real response. */
+        if (frame.state == FELICA_STATE_GET_DATA &&
+                (frame.len != FELICA_POLL_RESPONSE_LEN ||
+                 (frame.pos_cnt >= 4 && frame.frame[3] != FELICA_RES_POLLING))) {
+            felica_frame_reset(&frame, frame_buffer);
+            continue;
+        }
+
+        if (frame.state == FELICA_STATE_FULL) {
+            last_state = frame.state;
+            last_len = frame.len;
+            last_crc_ok = frame.crc_ok ? 1 : 0;
+            if (frame.crc_ok && frame.len == FELICA_POLL_RESPONSE_LEN &&
+                    frame.frame[3] == FELICA_RES_POLLING) {
+                got_frame = true;
+                break;
             }
-            felica_process_byte(&frame, value);
+            /* A CRC failure means a false sync or a corrupt frame. Keep
+             * listening for the real response, as the upstream reader does. */
+            felica_frame_reset(&frame, frame_buffer);
         }
     }
 
     cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
 
     if (result != 0) {
-        result->state = frame.state;
-        result->len = frame.len;
-        result->crc_ok = frame.crc_ok ? 1 : 0;
+        if (last_state == FELICA_STATE_FULL) {
+            result->state = last_state;
+            result->len = last_len;
+            result->crc_ok = last_crc_ok;
+        } else {
+            result->state = frame.state;
+            result->len = frame.len;
+            result->crc_ok = frame.crc_ok ? 1 : 0;
+        }
     }
 
-    if (frame.state != FELICA_STATE_FULL || !frame.crc_ok || frame.len < 20 ||
-            frame.frame[3] != FELICA_RES_POLLING) {
+    if (!got_frame) {
         return 1;
     }
 
@@ -590,6 +641,10 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
 
     if (mode == PM5_FPGA_SSC_SNIFF) {
         conf_word = FPGA_MAJOR_MODE_HF_SNIFF;
+        wait_ms = 100;
+    } else if (mode == PM5_FPGA_SSC_PROBE) {
+        conf_word = FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
+                    FPGA_HF_ISO18092_FLAG_NOMOD | FPGA_HF_ISO18092_FLAG_PROBE;
         wait_ms = 100;
     } else {
         conf_word = FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER | FPGA_HF_ISO18092_FLAG_NOMOD;

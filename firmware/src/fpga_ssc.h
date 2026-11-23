@@ -6,6 +6,7 @@
 enum {
     PM5_FPGA_SSC_FELICA = 0,
     PM5_FPGA_SSC_SNIFF = 1,
+    PM5_FPGA_SSC_PROBE = 2,
 };
 
 /* Configure the FPGA for the requested HF mode, capture a short SSC/DMA

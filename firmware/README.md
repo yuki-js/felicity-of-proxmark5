@@ -20,8 +20,9 @@ idcode=0x1100381b usercode=0x00004e9b status=0x0001f020
 
 `ssc-test felica` configures the FPGA for ISO18092 listening, turns the field
 on briefly, and captures bytes from SPI4/DMA. `ssc-test sniff` captures the
-HF sniffer stream instead. A non-zero `captured` count means the SSC link is
-running.
+HF sniffer stream instead. `ssc-test probe` captures the ISO18092 envelope
+probe (min/max per 8 bit periods). A non-zero `captured` count means the SSC
+link is running.
 
 ## Build
 
