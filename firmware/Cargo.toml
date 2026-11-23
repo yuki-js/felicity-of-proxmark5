@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["core", "app"]
+members = [
+    "crates/at32-spl-sys",
+    "crates/pm5-hal",
+    "crates/pm5-system",
+    "crates/pm5-app",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,7 +13,9 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
-pm5-core = { path = "core" }
+at32-spl-sys = { path = "crates/at32-spl-sys" }
+pm5-hal = { path = "crates/pm5-hal" }
+pm5-system = { path = "crates/pm5-system" }
 
 [profile.release]
 opt-level = "z"

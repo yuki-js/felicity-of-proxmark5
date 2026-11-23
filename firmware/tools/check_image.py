@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sanity-check the raw PM5 application image before flashing."""
+"""Sanity-check a PM5 raw application image before flashing."""
 
 import struct
 import sys
@@ -17,7 +17,7 @@ def fail(message: str) -> None:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        fail("usage: check_image.py firmware.bin")
+        fail("usage: check_image.py IMAGE.bin")
 
     data = open(sys.argv[1], "rb").read()
     if len(data) < 8:
@@ -26,7 +26,6 @@ def main() -> None:
         fail(f"image is too large: {len(data)} bytes")
 
     sp, reset = struct.unpack_from("<II", data, 0)
-
     if not (RAM_START <= sp <= RAM_END) or sp % 8 != 0:
         fail(f"initial stack pointer is not usable: 0x{sp:08x}")
 
@@ -35,7 +34,6 @@ def main() -> None:
         fail("reset vector does not have the Thumb bit set")
     if not (FLASH_START <= reset_addr < FLASH_END):
         fail(f"reset vector points outside the application: 0x{reset:08x}")
-
     if len(data) < reset_addr - FLASH_START + 4:
         fail("reset vector points past the end of the image")
 

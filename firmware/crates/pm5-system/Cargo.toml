@@ -1,0 +1,9 @@
+[package]
+name = "pm5-system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+at32-spl-sys = { workspace = true }
+pm5-hal = { workspace = true }

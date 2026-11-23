@@ -1,0 +1,15 @@
+[package]
+name = "pm5-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "felicity-pm5"
+path = "src/main.rs"
+
+[dependencies]
+cortex-m-rt = "0.7"
+panic-halt = "1.0"
+pm5-hal = { workspace = true }
+pm5-system = { workspace = true }

@@ -1,56 +1,41 @@
-# PM5 Rust firmware
+# felicity-pm5 firmware
 
-PM5-only firmware for FeliCa, ISO14443A, and ISO14443B (ABF). This
-directory is the Rust implementation. The first milestone is parity with
-the C firmware's FeliCa and host-command behavior; ABF comes after that.
-The previous C firmware is kept in `reference/oldfirmware/` as a read-only
-reference. Do not build or run it.
+Rust-based PM5 firmware. The first milestone is deliberately small:
+
+- Rust owns the final link (`cortex-m-rt` vector table and startup).
+- Board power latch, 288 MHz clock, LED A blink.
+- The AT32 SPL is a C static library behind `at32-spl-sys`'s C shim.
+- No USB, protocol, or FeliCa yet. Those come next.
 
 ## Layout
 
-- `core/` is `pm5-core`: `no_std`, `#![forbid(unsafe_code)]`, and free of
-  hardware access. It contains the FeliCa parser and polling session, the
-  host protocol codec and dispatcher, and the RF traits that the BSP will
-  implement.
-- `app/` is `pm5-firmware`: the binary. It currently contains only the
-  `cortex-m-rt` entry point and a `wfi` loop. The BSP and USB CDC are the
-  next step.
-- `tools/check_image.py` validates the raw image before flashing.
+```text
+crates/at32-spl-sys/   raw C ABI, C shim, vendor AT32 SPL under vendor/
+crates/pm5-hal/        hardware traits (Led, Clock, Reboot)
+crates/pm5-system/     board, clock, power; implements pm5-hal
+crates/pm5-app/        binary, main, LED blink
+```
 
-The layer boundary is described in `docs/for-ai-agents/architecture.md`. In
-short, the RF transport is shared, but each protocol keeps its own frame
-parser, commands, and errors. The protocol is selected by the host command; there
-is no automatic protocol detection.
+The C shim is `crates/at32-spl-sys/shim/board.c`. The vendor SPL is copied
+under `crates/at32-spl-sys/vendor/at32_sys`; `reference/oldfirmware` is not
+compiled.
 
-## Build and test
+## Build
 
 ```sh
 rustup target add thumbv7em-none-eabi
-make test          # host tests for pm5-core
-make build         # ELF for thumbv7em-none-eabi and build/smoke.bin
+make build
 ```
 
-The target is `thumbv7em-none-eabi` (soft float) to match the C toolchain
-used by `reference/oldfirmware/`. The image is linked at `0x08004000` because the
-PM5 bootrom occupies the first 16 KiB of flash.
+The output is `build/felicity-pm5.bin`, linked at `0x08004000`. It blinks
+LED A: on for 200 ms, off for 800 ms.
 
-The current `make build` output is `build/smoke.bin`. It is not a flashable
-firmware: it contains the vector table and a `wfi` loop only. The real image
-will use the same bootrom path once the BSP and USB are wired.
+Flash it with the existing `pm5flash` through the PM5 bootrom. This image
+does not enumerate USB yet, so the host cannot talk to it. The next step is
+`at32-usb-sys` and USB CDC.
 
-## Status
+## Next
 
-- FeliCa parser, CRC-16/XMODEM, polling request/response, and the
-  false-sync/CRC recovery policy are ported and covered by host tests.
-- The host protocol frame codec, commands, `PING`, `GET_INFO`,
-  `REBOOT_BOOTLOADER`, `FELICA_POLL`, `FPGA_INFO`, and `FPGA_SSC_TEST`
-  dispatch are ported and tested with fake handlers.
-- The BSP, USB CDC, FPGA loader, and the FeliCa hardware sequence are not
-  ported yet. The first milestone is parity with the C firmware; ISO14443A/B
-  and APDU come after that.
-
-## Migration notes
-
-The C firmware in `reference/oldfirmware/` is a read-only reference. Do not build, run,
-or add tests that compile it. Delete it when the Rust firmware reaches parity
-and answers `PING` over USB.
+1. USB CDC enumeration and echo.
+2. TLV `GET_INFO`, `PING`, `REBOOT_BOOTLOADER` in `pm5-protocol`.
+3. FPGA/SSC and FeliCa after the USB/protocol base is stable.
