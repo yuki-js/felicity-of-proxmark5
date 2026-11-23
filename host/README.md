@@ -35,7 +35,7 @@ go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 -image /path/to/firmware.bin
 ```
 
 The Rust firmware lives in `../firmware/`. It does not implement USB yet. The
-C firmware in `../oldfirmware/` is a read-only reference; do not rebuild it.
+C firmware in `../reference/oldfirmware/` is a read-only reference; do not rebuild it.
 
 `pm5proxy` is a byte bridge between the serial port and TCP. It serves one
 client at a time, opens the serial port for each client, and does not parse

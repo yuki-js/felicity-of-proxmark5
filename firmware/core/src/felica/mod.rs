@@ -1,6 +1,6 @@
 //! FeliCa 212 kbps framing and polling.
 //!
-//! The parser follows the C reference in `oldfirmware/src/fpga_ssc.c`,
+//! The parser follows the C reference in `reference/oldfirmware/src/fpga_ssc.c`,
 //! which is derived from the Proxmark3 `armsrc/felica.c` parser. The FPGA
 //! emits the demodulated stream LSB first; the sync word is `0xB24D`
 //! (normal or inverted polarity).

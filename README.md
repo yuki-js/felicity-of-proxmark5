@@ -15,7 +15,7 @@ PM5-only ABF reader: FeliCa, ISO14443A, and ISO14443B. Proxmark5 最高の瞬間
 
 ```text
 firmware/                  Rust firmware (pm5-core and pm5-firmware)
-oldfirmware/               C reference firmware (read-only)
+reference/oldfirmware/    C reference firmware (read-only)
 host/                      Go host CLI, proxy, and protocol tests
 docs/for-ai-agents/        design, protocol, and lab notes for AI agents
   architecture.md          layer, crate, and module boundaries
@@ -40,7 +40,7 @@ The Rust core is tested on the host. The Rust binary currently builds a
 minimal `cortex-m-rt` image at `0x08004000`; the BSP, USB CDC, and FPGA loader
 are the next steps.
 
-The C firmware in `oldfirmware/` is a read-only reference. The PM5 currently
+The C firmware in `reference/oldfirmware/` is a read-only reference. The PM5 currently
 runs the C image; the Rust tests do not build or run it. Do not rebuild it.
 
 ## Build and test

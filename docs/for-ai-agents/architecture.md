@@ -14,7 +14,7 @@ The project owner has decided:
 - The host command selects the protocol. Automatic detection is not
   implemented; the design must leave room for a future scan scheduler.
 - The firmware is written in Rust.
-- The C firmware in `oldfirmware/` is a read-only reference. It is not
+- The C firmware in `reference/oldfirmware/` is a read-only reference. It is not
   built or run by the firmware or the tests.
 - Tests come before porting: host tests with captured real-card data.
 
@@ -161,7 +161,7 @@ The PM5 bootrom occupies `0x08000000-0x08003fff` and jumps to
 the initial stack pointer to `0x2007ffd8`, matching the C firmware.
 
 The target is `thumbv7em-none-eabi` (soft float), matching the C toolchain
-in `oldfirmware/`. The image is a raw `.bin`; `firmware/tools/check_image.py`
+in `reference/oldfirmware/`. The image is a raw `.bin`; `firmware/tools/check_image.py`
 checks the stack pointer, the reset vector, and the size before flashing.
 
 ## Migration order
@@ -176,7 +176,7 @@ checks the stack pointer, the reset vector, and the size before flashing.
    keep the C vendor stack behind a byte-pipe FFI or write a `UsbBus`.
 5. Wire `pm5_core::protocol::dispatch` to the BSP and reach parity with
    `PING`, `GET_INFO`, `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL`.
-6. Remove the C firmware from the build path. Keep `oldfirmware/` as a
+6. Remove the C firmware from the build path. Keep `reference/oldfirmware/` as a
    read-only reference until the Rust firmware has been stable on the real
    PM5, then delete it.
 

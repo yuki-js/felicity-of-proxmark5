@@ -11,6 +11,6 @@ Read these before changing the corresponding part of the repository:
 - [dejima-access.md](dejima-access.md): start dejima, copy `pm5proxy`, start
   it, and connect from devpod.
 
-`oldfirmware/` is a read-only C reference. Do not build, run, or add tests
+`reference/oldfirmware/` is a read-only C reference. Do not build, run, or add tests
 that compile it. The Rust tests use captured real-card data, not a live C
 oracle.

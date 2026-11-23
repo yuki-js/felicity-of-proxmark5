@@ -6,8 +6,9 @@
   short APDUs for ISO14443B.
 - DEP and NDEF are logical layers; they are not implemented yet.
 - No PM3, PM3 NG, `pm3` client, LF, iCLASS, Legic, or ISO15693.
-- `reference/upstream-proxmark3` and `reference/felica-rs` are read-only.
-- Host code is Go. `firmware/` is Rust. `oldfirmware/` is the C reference.
+- `reference/upstream-proxmark3`, `reference/felica-rs`, and
+  `reference/oldfirmware` are read-only.
+- Host code is Go. `firmware/` is Rust. `reference/oldfirmware/` is the C reference.
 
 ## Must
 
@@ -28,9 +29,9 @@
 - Read `docs/for-ai-agents/architecture.md` before changing the Rust firmware layout.
 - Keep `pm5-core` `no_std` and free of `unsafe` code.
 - Add new firmware work only in `firmware/`.
-- Treat `oldfirmware/` as a read-only reference. Do not build, run, or add
-  tests that compile it. The Rust tests use captured real-card data, not a
-  live C oracle.
+- Treat `reference/oldfirmware/` as a read-only reference. Do not build, run,
+  or add tests that compile it. The Rust tests use captured real-card data,
+  not a live C oracle.
 - Keep the protocol layers separate: shared RF transport, per-protocol frame
   codecs. Do not add a generic NFC frame or protocol trait.
 
@@ -50,11 +51,12 @@
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
-- Modify `reference/upstream-proxmark3` or `reference/felica-rs`.
-- Build or run `oldfirmware/`, or add a test feature that compiles it.
-- Run `make` or `cargo` in `reference/upstream-proxmark3` or
-  `reference/felica-rs`, or in any of their subdirectories. Build a copy in a
-  work directory when a build is needed.
+- Modify `reference/upstream-proxmark3`, `reference/felica-rs`, or
+  `reference/oldfirmware`.
+- Build or run `reference/oldfirmware/`, or add a test feature that compiles it.
+- Run `make` or `cargo` in `reference/upstream-proxmark3`,
+  `reference/felica-rs`, or `reference/oldfirmware`, or in any of their
+  subdirectories. Build a copy in a work directory when a build is needed.
 - Add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
 
 The restriction applies only to dejima. Repository work is not restricted.

@@ -47,7 +47,7 @@ answered with `0x81`.
 ```
 
 The host protocol is implemented in both the Go host and the Rust
-`pm5-core` crate. The C reference firmware in `oldfirmware/` implements USB
+`pm5-core` crate. The C reference firmware in `reference/oldfirmware/` implements USB
 CDC and the commands up to `FELICA_POLL`; the Rust firmware has the same
 codec and dispatch but is still missing the BSP and USB CDC. The in-memory
 fake device used by the host tests reports `true` so the host path can be

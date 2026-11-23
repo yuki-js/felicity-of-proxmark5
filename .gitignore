@@ -7,7 +7,7 @@ host/bin/
 *.exe
 
 # Old C firmware build output
-oldfirmware/build/
+reference/oldfirmware/build/
 
 # Rust firmware build output
 firmware/target/

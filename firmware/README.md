@@ -2,7 +2,7 @@
 
 PM5-only firmware for FeliCa, ISO14443A, and ISO14443B (ABF). This
 directory is the Rust implementation. The previous C firmware is kept in
-`oldfirmware/` as a read-only reference. Do not build or run it.
+`reference/oldfirmware/` as a read-only reference. Do not build or run it.
 
 ## Layout
 
@@ -29,7 +29,7 @@ make build         # ELF for thumbv7em-none-eabi and build/firmware.bin
 ```
 
 The target is `thumbv7em-none-eabi` (soft float) to match the C toolchain
-used by `oldfirmware/`. The image is linked at `0x08004000` because the
+used by `reference/oldfirmware/`. The image is linked at `0x08004000` because the
 PM5 bootrom occupies the first 16 KiB of flash.
 
 Flashing uses the same bootrom path as before:
@@ -51,6 +51,6 @@ host/cmd/pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
 
 ## Migration notes
 
-The C firmware in `oldfirmware/` is a read-only reference. Do not build, run,
+The C firmware in `reference/oldfirmware/` is a read-only reference. Do not build, run,
 or add tests that compile it. Delete it when the Rust firmware reaches parity
 and answers `PING` over USB.

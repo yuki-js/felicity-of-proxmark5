@@ -1,7 +1,7 @@
 # Old C firmware
 
 > This is the C reference firmware. It is read-only. Do not build, flash,
-> or run it. New development is in `../firmware/` (Rust).
+> or run it. New development is in `../../firmware/` (Rust).
 
 PM5-only firmware. The first milestone is deliberately small:
 
@@ -33,11 +33,11 @@ link is running.
 These commands are kept for reference only. Do not build this firmware.
 
 The build uses the pinned AT32 HAL under
-`reference/upstream-proxmark3/armlib`. It compiles those vendor files
+`../upstream-proxmark3/armlib`. It compiles those vendor files
 directly and does not run `make` inside the reference submodule.
 
 ```bash
-cd oldfirmware
+cd reference/oldfirmware
 make
 make test
 ```
@@ -69,7 +69,7 @@ frames.
 3. Flash:
 
    ```bash
-   ./pm5flash -port tcp://127.0.0.1:4000 -image oldfirmware/build/firmware.bin
+   ./pm5flash -port tcp://127.0.0.1:4000 -image reference/oldfirmware/build/firmware.bin
    ```
 
 `pm5flash` sends `CMD_HARDWARE_RESET` at the end and the application starts.
@@ -78,7 +78,7 @@ After that, the running application can enter the bootrom by itself:
 
 ```bash
 ./pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
-./pm5flash -port tcp://127.0.0.1:4000 -image oldfirmware/build/firmware.bin
+./pm5flash -port tcp://127.0.0.1:4000 -image reference/oldfirmware/build/firmware.bin
 ```
 
 The device re-enumerates after each reset. `pm5proxy` opens the serial port

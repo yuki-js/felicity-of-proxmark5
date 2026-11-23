@@ -4,7 +4,7 @@ OBJCOPY := $(CROSS)objcopy
 SIZE := $(CROSS)size
 HOSTCC ?= cc
 
-REF := ../reference/upstream-proxmark3
+REF := ../upstream-proxmark3
 ARMLIB := $(REF)/armlib
 BUILD := build
 
