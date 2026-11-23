@@ -11,12 +11,14 @@ mod frame;
 mod info;
 
 pub use command::Command;
-pub use dispatch::{dispatch, Dispatch};
+pub use dispatch::{Dispatch, dispatch};
 pub use frame::{
-    crc16_ccitt_false, Decoder, Error, Frame, CRC_SIZE, HEADER_SIZE, MAGIC0, MAGIC1, MAX_FRAME,
-    MAX_PAYLOAD, VERSION,
+    CRC_SIZE, Decoder, Error, Frame, HEADER_SIZE, MAGIC0, MAGIC1, MAX_FRAME, MAX_PAYLOAD, VERSION,
+    crc16_ccitt_false,
 };
-pub use info::{encode_info, INFO_BUILD, INFO_COMMANDS, INFO_FORMAT_VERSION, INFO_NAME, INFO_VERSION};
+pub use info::{
+    INFO_BUILD, INFO_COMMANDS, INFO_FORMAT_VERSION, INFO_NAME, INFO_VERSION, encode_info,
+};
 
 #[cfg(test)]
 extern crate std;

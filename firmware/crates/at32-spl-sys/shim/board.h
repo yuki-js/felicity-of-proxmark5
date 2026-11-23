@@ -7,8 +7,8 @@
  * the LEDs. Must run before any other peripheral setup. */
 void board_init(void);
 
-/* LED A is active low. */
-void board_led_a(int on);
+/* Drive one LED. 0 = A, 1 = B, 2 = C, 3 = D. The LEDs are active low. */
+void board_led_set(int led, int on);
 
 /* Returns non-zero while the board button is pressed. */
 int board_button_pressed(void);

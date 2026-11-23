@@ -12,7 +12,11 @@
 
 #define LED_GPIO                GPIOC
 #define LED_GPIO_CLOCK          CRM_GPIOC_PERIPH_CLOCK
-#define LED_PINS                (GPIO_PINS_3 | GPIO_PINS_15 | GPIO_PINS_14 | GPIO_PINS_13)
+#define LED_PIN_A               GPIO_PINS_3
+#define LED_PIN_B               GPIO_PINS_15
+#define LED_PIN_C               GPIO_PINS_14
+#define LED_PIN_D               GPIO_PINS_13
+#define LED_PINS                (LED_PIN_A | LED_PIN_B | LED_PIN_C | LED_PIN_D)
 
 #define BUTTON_GPIO             GPIOB
 #define BUTTON_GPIO_CLOCK       CRM_GPIOB_PERIPH_CLOCK
@@ -104,11 +108,32 @@ void board_init(void) {
     button_init();
 }
 
-void board_led_a(int on) {
+/* LED numbers: 0 = A (PC3), 1 = B (PC15), 2 = C (PC14), 3 = D (PC13). */
+void board_led_set(int led, int on) {
+    uint16_t pin;
+
+    switch (led) {
+    case 0:
+        pin = LED_PIN_A;
+        break;
+    case 1:
+        pin = LED_PIN_B;
+        break;
+    case 2:
+        pin = LED_PIN_C;
+        break;
+    case 3:
+        pin = LED_PIN_D;
+        break;
+    default:
+        return;
+    }
+
+    /* The LEDs are active low. */
     if (on) {
-        gpio_bits_reset(LED_GPIO, GPIO_PINS_3);
+        gpio_bits_reset(LED_GPIO, pin);
     } else {
-        gpio_bits_set(LED_GPIO, GPIO_PINS_3);
+        gpio_bits_set(LED_GPIO, pin);
     }
 }
 

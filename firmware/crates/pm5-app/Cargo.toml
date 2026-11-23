@@ -9,10 +9,6 @@ name = "felicity-pm5"
 path = "src/main.rs"
 
 [dependencies]
-at32f4xx-pac = { version = "0.4", default-features = false, features = ["at32f435", "rt"] }
-cortex-m = "0.7"
-cortex-m-rt = "0.7"
-panic-halt = "1.0"
 pm5-hal = { workspace = true }
 pm5-protocol = { workspace = true }
 pm5-system = { workspace = true }

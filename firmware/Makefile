@@ -1,9 +1,12 @@
 TARGET := thumbv7em-none-eabi
 BUILD := build
 
-.PHONY: all build clean
+.PHONY: all build clean test
 
 all: build
+
+test:
+	cargo test -p pm5-protocol
 
 build:
 	cargo build --release -p pm5-app --target $(TARGET)

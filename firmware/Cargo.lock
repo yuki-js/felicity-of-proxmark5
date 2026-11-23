@@ -151,10 +151,6 @@ checksum = "a513e167849a384b7f9b746e517604398518590a9142f4846a32e3c2a4de7b11"
 name = "pm5-app"
 version = "0.1.0"
 dependencies = [
- "at32f4xx-pac",
- "cortex-m",
- "cortex-m-rt",
- "panic-halt",
  "pm5-hal",
  "pm5-protocol",
  "pm5-system",
@@ -174,6 +170,10 @@ version = "0.1.0"
 dependencies = [
  "at32-spl-sys",
  "at32-usb-sys",
+ "at32f4xx-pac",
+ "cortex-m",
+ "cortex-m-rt",
+ "panic-halt",
  "pm5-hal",
 ]
 

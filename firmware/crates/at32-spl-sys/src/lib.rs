@@ -9,8 +9,8 @@ unsafe extern "C" {
     /// LEDs and button.
     pub fn board_init();
 
-    /// Drive LED A. Active low.
-    pub fn board_led_a(on: i32);
+    /// Drive one LED. 0 = A, 1 = B, 2 = C, 3 = D. Active low.
+    pub fn board_led_set(led: i32, on: i32);
 
     /// Busy-wait delay in milliseconds.
     pub fn board_delay_ms(ms: u32);

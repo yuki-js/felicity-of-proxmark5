@@ -96,10 +96,7 @@ mod tests {
 
     #[test]
     fn unknown_and_response_commands_are_ignored() {
-        assert!(matches!(
-            dispatch(&Frame::new(0x7f, 1)),
-            Dispatch::Ignore
-        ));
+        assert!(matches!(dispatch(&Frame::new(0x7f, 1)), Dispatch::Ignore));
         assert!(matches!(
             dispatch(&Frame::new(Command::Ping.response(), 2)),
             Dispatch::Ignore

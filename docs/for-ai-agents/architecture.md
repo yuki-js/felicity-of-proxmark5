@@ -1,10 +1,10 @@
 # Architecture
 
 Audience: maintainers and AI agents who change the firmware architecture.
-This document records design decisions and working proposals. It is not
+This document records design decisions and the current structure. It is not
 end-user documentation.
 
-## Decisions and proposals
+## Decisions
 
 The project owner has decided:
 
@@ -14,113 +14,153 @@ The project owner has decided:
 - The host command selects the protocol. Automatic detection is not
   implemented; the design must leave room for a future scan scheduler.
 - The firmware is written in Rust.
-- The C firmware in `reference/oldfirmware/` is a read-only reference. It is not
-  built or run by the firmware or the tests.
+- The C firmware in `reference/oldfirmware/` is a read-only reference. It is
+  not built or run by the firmware or the tests.
 - Tests come before porting: host tests with captured real-card data.
 - The first milestone is parity with the C firmware's FeliCa and existing
   host commands. ISO14443A/B and APDU come after parity.
-
-The current implementation also makes these proposals. They are not owner
-decisions yet; confirm them before treating them as fixed:
-
-- One `pm5-core` crate for the hardware-independent logic, plus
-  `pm5-firmware` for the target shell.
-- The module and file split in this document.
-- `#![forbid(unsafe_code)]` in `pm5-core` and fixed-size buffers.
-- USB may stay in C until the AT32 USB OTG compatibility is known.
-
-## Scope
-
-The firmware targets the PM5 (AT32F435) only. The first milestone is parity
-with the C firmware's FeliCa and existing host commands; ISO14443A/B and APDU
-come after parity. The eventual protocol set is:
-
-- FeliCa at 212 kbps.
-- ISO14443A at 106 kbps.
-- ISO14443B at 106 kbps, with ISO 7816-4 short APDUs.
-
-DEP and NDEF are logical layers above these protocols. They are not
-implemented yet. ISO15693, LF, iCLASS, and Legic stay out of scope.
-
-Protocol selection is explicit. The host command chooses FeliCa,
-ISO14443A, or ISO14443B. There is no automatic protocol detection in the
-frame parsers. A future scan scheduler can try the protocols in order with
-the field off and the FPGA mode switched between attempts. The per-protocol
-sessions already support that; auto-detection must not leak into them.
+- The boot sequence is system work, not application work. The application
+  must not see the reset vector, power latch, clock setup, USB enumeration,
+  boot window, or bootrom mechanism.
+- The application must still be able to use the hardware services it needs:
+  USB bytes, the four LEDs, the button, time, and the reboot request.
 
 ## Layers
 
 ```text
-host tools (Go)              pm5ctl, pm5proxy
+host tools (Go)              pm5ctl, pm5flash, pm5proxy
       |
-host protocol (pm5-core)     frame codec, command dispatch
+host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch
       |
-protocol sessions            felica, iso14443a, iso14443b
+application (pm5-app)        FelicityApp, protocol loop
       |
-frame codecs                 per protocol, pure functions
+services (pm5-system)        boot, USB byte pipe, LEDs, button, clock, reboot
       |
-RF transport (pm5-core)      SscBus, Field, Clock
+HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot
       |
-BSP (pm5-firmware)           clock, GPIO, SPI, DMA, TMR, FPGA, USB
+system crates                at32-spl-sys, at32-usb-sys
+      |
+vendor C                     AT32 SPL, AT32 USB device library
 ```
 
-The RF transport is shared because the SSC byte stream, field control, and
-time source are genuinely common. The protocols are not shared. FeliCa,
-ISO14443A, and ISO14443B have different framing, sync, CRC, command sets,
-and error semantics. Abstracting them into one `NfcFrame` or one
-`NfcProtocol` trait would hide exactly the information the firmware needs.
+The RF transport will be shared because the SSC byte stream, field control,
+and time source are genuinely common. The protocols will not be shared.
+FeliCa, ISO14443A, and ISO14443B have different framing, sync, CRC, command
+sets, and error semantics. One `NfcFrame` or one `NfcProtocol` trait would
+hide exactly the information the firmware needs.
 
-## Crate boundaries
+## Crates
 
-Current proposal. The owner has not ratified the exact crate count.
+- `at32-spl-sys`: raw C ABI for the AT32 SPL and the board shim
+  (`shim/board.c`). It owns the power latch, the 288 MHz clock, the GPIOs,
+  the LEDs, the button, and the bootrom common area. `unsafe` stays behind
+  this boundary.
+- `at32-usb-sys`: raw C ABI for the vendor AT32 USB device library and the
+  CDC shim (`shim/usb_cdc.c`). The C side owns the OTG2 interrupt, endpoint
+  handling, and the CDC ring buffers. Rust sees a byte pipe.
+- `pm5-hal`: `no_std` hardware traits. No C types and no register access.
+- `pm5-protocol`: `no_std` host frame codec, TLV `GET_INFO`, command enum,
+  and dispatch. It has no hardware dependency and is tested on the host.
+- `pm5-system`: `no_std` system layer. It owns the reset entry macro,
+  `boot`, `Application`, and `Services`. It also implements the `pm5-hal`
+  traits for the board and re-exports the entry machinery.
+- `pm5-app`: the final binary. It implements `Application::run`, owns the
+  protocol decoder and response buffer, and names the application object.
+  It does not call board init, USB init, or the bootrom directly.
 
-There are two firmware crates:
+The host tools stay in Go.
 
-- `pm5-core`: `no_std`, `#![forbid(unsafe_code)]`, no hardware access. It
-  contains the frame codecs, protocol sessions, host protocol, and RF
-  traits. It is tested on the host.
-- `pm5-firmware`: the target binary. It implements the RF traits with the
-  AT32 peripherals, owns the USB CDC device, and runs the command loop.
-  `unsafe` is allowed here only for memory-mapped registers and FFI.
+C code lives under the `-sys` crates, not next to Rust modules. The rules are
+`vendor/` for copied vendor source and `shim/` for handwritten glue. The
+project does not use `bindgen`; the FFI declarations are handwritten.
 
-The host tools stay in Go. The RC-S380 diagnostic tool is already Rust.
+## Boot and ownership
 
-The core is one crate rather than one crate per protocol because all of it
-is compiled for the same MCU with the same target and has no independent
-consumer. Splitting it into `pm5-felica`, `pm5-iso14443b`, and so on would
-add Cargo plumbing without a boundary that pays for it. If the ISO14443B or
-FeliCa logic is later reused by a host tool or another firmware, promote
-that module to a crate then. The module boundaries are already the right
-shape for that move.
+```text
+reset
+  -> pm5_system::boot
+       -> System::init_board (power latch, clock, GPIO, LEDs, button)
+       -> boot_window (3 s, LED A blink, 1 s button hold -> bootrom)
+       -> init_usb (failure: blink status, 2 s button hold -> bootrom)
+       -> Services
+       -> Application::run
+```
 
-## Module and file boundaries
+`pm5-system` provides `entry!`, which expands to the `cortex-m-rt` reset
+entry. The system owns the entry point; the final binary only supplies the
+application value:
 
-- `core/src/rf.rs`: hardware traits. One responsibility.
-- `core/src/felica/`:
-  - `crc.rs`: CRC-16/XMODEM only.
-  - `frame.rs`: the FeliCa parser only.
-  - `poll.rs`: polling request, response, session policy, diagnostics.
-  - `mod.rs`: re-exports and test data.
-- `core/src/protocol/`:
-  - `command.rs`: command numbers and the response flag.
-  - `frame.rs`: host frame encoding, decoding, CRC, streaming resync.
-  - `payload.rs`: fixed payload layouts for each command.
-  - `dispatch.rs`: routing and the `Handlers` trait.
-  - `mod.rs`: re-exports.
+```rust
+pm5_system::entry!(FelicityApp::new());
+```
 
-Do not add ISO14443A/B or APDU modules before parity. When they are added,
-give each protocol its own frame, command, and session files; do not create
-empty modules in advance.
+This keeps the reset vector, startup, and recovery policy out of the
+application while still allowing the final crate to choose its application
+type.
 
-The rule for splitting a file is a change in responsibility or a change in
-the reason to modify it. Line count alone is not a reason. A module that
-contains the parser, polling policy, and diagnostics is too broad; a file
-with one type and its `impl` is fine.
+Before the application starts, the system owns LED A: it blinks during the
+recovery window and blinks the USB status on failure. After `run` starts,
+the application owns all four LEDs. The current application mirrors the USB
+configured state onto LED A. The system continues to poll the button for the
+2-second bootrom escape; the application may also read the same button.
+
+## Application API
+
+`Services` implements:
+
+- `Usb`: non-blocking read, blocking write, and `connected`.
+- `Leds`: `set(Led::A..D, on)` and `all_off`.
+- `Button`: `pressed`.
+- `Clock`: `delay_ms`.
+- `Reboot`: `reboot_to_bootloader`.
+
+`Services::poll` services the system-owned bootrom escape. The application
+should call it once per main-loop iteration. Holding the button for two
+seconds returns to the bootrom even if the application is stuck in its own
+loop, as long as it keeps calling `poll`.
+
+The application does not see the USB device stack, the boot window, the
+power latch, or the C shims.
+
+## Host protocol
+
+The frame envelope is defined in [`protocol.md`](protocol.md). The Rust
+command enum and TLV layout live in
+`firmware/crates/pm5-protocol/src/command.rs` and `info.rs`; the Go command
+constants live in `host/internal/protocol/frame.go`. A new command must be
+added to both.
+
+`GET_INFO` returns a versioned TLV payload. It replaced the C reference's
+JSON. The Go host still accepts JSON when the first byte is `{`, so `pm5ctl`
+works with both the C and Rust images during the transition.
+
+## Testing
+
+- `make test` in `firmware/` runs `cargo test -p pm5-protocol` on the host.
+- `go test ./...` in `host/` covers the Go frame codec, TLV parser, transport,
+  proxy, and flash path.
+- The FeliCa parser tests will use captured real-card data: the Tsukuba
+  student card poll response is the first fixture. They must cover a
+  byte-aligned stream, bit-shifted streams, false syncs, and CRC failures.
+  The stream is bit-reversed relative to the decoded frame because the FPGA
+  emits the demodulated bits LSB first.
+- When the FPGA/SSC path exists, test it with a fake `SscBus` on the host and
+  with `fpga-info`/`ssc-test`/`felica-poll` diagnostics on the target.
+
+## Memory layout
+
+The PM5 bootrom occupies `0x08000000-0x08003fff` and jumps to
+`0x08004000`. The application links at `0x08004000` with `cortex-m-rt`.
+`crates/pm5-app/memory.x` reserves the last 32 bytes of RAM for the bootrom
+common area and sets the initial stack pointer to `0x2007ffd8`, matching the
+C firmware.
+
+The target is `thumbv7em-none-eabi` (soft float), matching the C toolchain in
+`reference/oldfirmware/`. The image is a raw `.bin`;
+`firmware/tools/check_image.py` checks the stack pointer, the reset vector,
+and the size before flashing.
 
 ## Rules
-
-Current working rules. Treat them as proposals until the owner confirms
-them; they are not a substitute for the owner's decisions.
 
 - Abstract the hardware, not the protocols.
 - One frame type per protocol. No `NfcFrame` that erases bitrate, coding,
@@ -132,66 +172,37 @@ them; they are not a substitute for the owner's decisions.
 - No panics in parsers. Malformed input resets the parser.
 - The host protocol envelope is shared; payloads are per command.
 - Command numbers and payload layouts are kept in sync with the Go host.
-
-## Host protocol
-
-The frame envelope is defined in [`protocol.md`](protocol.md). The Rust command enum
-lives in `core/src/protocol/command.rs`; the Go command constants live in
-`host/internal/protocol/frame.go`. A new command must be added to both.
-
-`GET_INFO` reports capabilities. The flags become true as each protocol is
-implemented. `FELICA_POLL` keeps the 38-byte diagnostic response so the
-host can show parser state, CRC, raw sample, IDm, and PMm.
-
-## Testing
-
-- `make test` runs `cargo test -p pm5-core` on the host.
-- Each module tests its own responsibility.
-- Golden data comes from the real card: the Tsukuba student card poll
-  response is in `core/src/felica/mod.rs` as test data.
-- The FeliCa parser tests cover a byte-aligned stream, bit-shifted streams,
-  false syncs, and CRC failures. The stream is bit-reversed relative to the
-  decoded frame because the FPGA emits the demodulated bits LSB first.
-- The host protocol tests cover chunking, resynchronisation, bad CRCs, and
-  dispatch with fake handlers.
-- When the BSP is added, test it with a fake `SscBus` on the host and with
-  `ssc-test`/`felica-poll` diagnostics on the target.
-
-## Memory layout
-
-The PM5 bootrom occupies `0x08000000-0x08003fff` and jumps to
-`0x08004000`. The application links at `0x08004000` with `cortex-m-rt`.
-`app/memory.x` reserves the last 32 bytes of RAM for the bootrom and sets
-the initial stack pointer to `0x2007ffd8`, matching the C firmware.
-
-The target is `thumbv7em-none-eabi` (soft float), matching the C toolchain
-in `reference/oldfirmware/`. The image is a raw `.bin`; `firmware/tools/check_image.py`
-checks the stack pointer, the reset vector, and the size before flashing.
-
-## Migration order
-
-1. Port the pure logic to `pm5-core` and test it on the host. Done for
-   FeliCa and the host protocol.
-2. Build a minimal `cortex-m-rt` image at `0x08004000`. Done.
-3. Implement the BSP: clock/PLL, power latch, GPIO, SPI3, SPI4/SSC, DMA,
-   TMR2, FPGA load, Gowin JTAG. Keep the core unchanged.
-4. Implement USB CDC. Check whether the AT32 USB OTG is DWC2-compatible.
-   If it is, `synopsys-usb-otg` + `usb-device` is the first choice. If not,
-   keep the C vendor stack behind a byte-pipe FFI or write a `UsbBus`.
-5. Wire `pm5_core::protocol::dispatch` to the BSP and reach parity with
-   `PING`, `GET_INFO`, `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL`.
-6. Remove the C firmware from the build path. Keep `reference/oldfirmware/` as a
-   read-only reference until the Rust firmware has been stable on the real
-   PM5, then delete it.
+- Keep `pm5-hal` and `pm5-protocol` free of C types and `unsafe`.
+- Keep the boot sequence in `pm5-system`; add application-visible hardware
+  through `Services` and `pm5-hal`, not by reaching into the C shims.
 
 ## USB decision
 
-Proposal, not a decision.
+The AT32 vendor USB device stack is used on OTG2 behind `at32-usb-sys`. It
+enumerates as `9ac4:4b8f PM5 Felicity`, and the CDC shim exposes a byte pipe.
+The PM5 frame and command protocol stay in Rust.
 
-USB is the only part that may stay in C for a while. The rest of the
-firmware does not depend on that choice. The first test is whether the
-AT32F435 USB OTG register block matches the Synopsys DWC2 core. The PAC
-exposes `usb_otg1_device` and `usb_otg2_device`; reading their register
-layout is enough to decide. If the match holds, the Rust stack is the
-preferred path. If it does not, the C vendor stack behind a narrow FFI is
-better than a rushed USB implementation.
+The vector table uses the PAC name `OTGFS2` (IRQ 93); the vendor header uses
+`OTGFS2_IRQHandler`. The C shim provides a strong `OTGFS2` symbol so the
+interrupt reaches `usbd_irq_handler`.
+
+A native Rust USB stack is still possible later. It is not required for
+parity, and replacing a working enumeration path before the RF work would
+add risk without helping the card protocols.
+
+## Migration order
+
+1. Port the pure protocol logic to Rust and test it on the host. Done for the
+   host frame and TLV info.
+2. Build a `cortex-m-rt` image at `0x08004000`. Done.
+3. Implement the BSP: clock/PLL, power latch, GPIO. Done.
+4. Implement USB CDC. Done with the vendor C stack behind a byte pipe.
+5. Wire the host protocol and reach parity with `PING`, `GET_INFO`, and
+   `REBOOT_BOOTLOADER`. Done.
+6. Implement `FPGA_INFO` and `FPGA_SSC_TEST`: FPGA bitstream load, JTAG
+   IDCODE/USERCODE, SSC/DMA capture.
+7. Implement `FELICA_POLL` and the FeliCa frame parser. Reach parity with the
+   C reference.
+8. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+9. Delete `reference/oldfirmware/` only after the Rust firmware has been
+   stable on the real PM5.
