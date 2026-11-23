@@ -116,10 +116,16 @@ fn emulate() -> Result<(), Box<dyn Error>> {
     emulator.add_system(system);
 
     let target = LocalTarget::new("212F")?;
-    println!("emulating FeliCa Standard system 0x0123; waiting for an initiator");
+    eprintln!("emulating FeliCa Standard system 0x0123; waiting for an initiator");
 
     loop {
         let local = match device.listen_type_f(&target, 1.0, |request| {
+            eprintln!(
+                "polling request: system=0x{:04X} request=0x{:02X} raw={}",
+                request.system_code,
+                request.request_code,
+                hex::encode(&request.raw)
+            );
             emulator.polling_response(request.system_code, request.request_code)
         })? {
             Some(local) => local,
@@ -127,16 +133,25 @@ fn emulate() -> Result<(), Box<dyn Error>> {
         };
 
         let Some(first_frame) = local.data.tt3_cmd else {
+            eprintln!("initiator detected without a first frame");
             continue;
         };
 
+        eprintln!("first frame: {}", hex::encode(&first_frame));
         let mut next_frame = Some(first_frame);
         while let Some(frame) = next_frame {
             let response = match emulator.handle_frame(&frame) {
                 Some(response) => response,
-                None => break,
+                None => {
+                    eprintln!("no response for command, ending session");
+                    break;
+                }
             };
+            eprintln!("response: {}", hex::encode(&response));
             next_frame = device.send_response_receive_command(&response, 1000)?;
+            if let Some(next) = next_frame.as_ref() {
+                eprintln!("next frame: {}", hex::encode(next));
+            }
         }
 
         emulator.power_off();
