@@ -19,16 +19,24 @@
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
+- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, read the
+  known-failure section in `docs/for-ai-agents/dejima-access.md` before
+  changing anything.
 - Keep the project PM5-only and PM3-free.
 
 ## Must not
 
 - Use PM3 hardware, PM3 NG, or the upstream `pm3` client.
-- Use `kubectl exec` or `kubectl cp` on dejima. SSH and `scp` are the only
-  copy/start paths. If SSH is unavailable, stop and report.
+- Use `kubectl exec` or `kubectl cp` on dejima, except for the
+  `/dev/ttyACM0` permission diagnostic described in
+  `docs/for-ai-agents/dejima-access.md`. That exception requires explicit
+  approval from the user. SSH and `scp` remain the only copy/start paths.
+  If SSH is unavailable, stop and report.
 - Run any other command in dejima, including browsing files, reading logs,
   installing packages, reading `/dev/ttyACM0`, changing configuration, or
-  deleting the Job/Pod.
+  deleting the Job/Pod. The only exception is the explicitly approved
+  `/dev/ttyACM0` permission diagnostic and fix in the dejima-access
+  document.
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.

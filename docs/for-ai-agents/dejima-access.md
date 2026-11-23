@@ -71,6 +71,9 @@ Do not use the SSH session for shell exploration, log reading, package
 installation, or any other command. It is only for copying and starting the
 proxy.
 
+If the proxy cannot open `/dev/ttyACM0`, see section 7. A `Permission
+denied` error is a device-node permission problem, not a missing PM5.
+
 ## 5. Connect
 
 Use an SSH local forward to reach the proxy from devpod:
@@ -93,3 +96,28 @@ rm -f /tmp/opencode/devpod-kubeconfig /tmp/opencode/admin-kubeconfig
 ```
 
 Leave the Job and Pod running. The user handles cleanup.
+
+## 7. Known failure: `/dev/ttyACM0` permission denied
+
+If `lsusb` shows the PM5 and `/dev/ttyACM0` exists, but `pm5proxy` logs
+`open /dev/ttyACM0: Permission denied`, the SSH user cannot open the device
+node. The usual cause is that `/dev/ttyACM0` is `root:dialout` with mode
+`0660` and the SSH user `user` is not in `dialout`.
+
+Default action: stop and report. The permanent fix is to add `user` to
+`dialout` in the dejima pod.
+
+With explicit approval from the user, this diagnostic and fix are allowed:
+
+```bash
+kubectl -n aok exec <pod> -- lsusb
+kubectl -n aok exec <pod> -- ls -l /dev/ttyACM0
+kubectl -n aok exec <pod> -- id
+kubectl -n aok exec <pod> -- tail -20 /tmp/pm5proxy.log
+kubectl -n aok exec <pod> -- chmod 666 /dev/ttyACM0
+```
+
+The first four commands are read-only. `chmod` changes only the device node
+mode. The node returns to `root:dialout 0660` when the PM5 re-enumerates, so
+repeat the fix after a reset. Record that the user approved the exception.
+Do not use `kubectl exec` for anything else.
