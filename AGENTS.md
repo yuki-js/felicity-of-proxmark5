@@ -11,6 +11,33 @@ This repository is a PM5-only FeliCa / NFC-B project.
 - `reference/upstream-proxmark3` is a read-only reference submodule.
 - Host code is Go; firmware is C.
 
+## What you must do
+
+- Read this file before touching dejima.
+- Use only the access procedure in this file.
+- Start a dejima Job only when no dejima pod is running.
+- Build `pm5proxy` from `host/cmd/proxy` as a static Linux binary.
+- Copy only that binary to `/tmp/pm5proxy` in the dejima pod.
+- Start only `pm5proxy` with `/dev/ttyACM0` and the TCP port. The `chmod` of
+  the copied binary is part of starting it.
+- Stop and report if `cmd/proxy` is missing, the build fails, the pod is not
+  ready, the proxy does not start, or `pm5ctl` cannot reach the port.
+- Delete your temporary kubeconfigs after `pm5ctl` has reached the proxy.
+- Keep the project PM5-only and PM3-free.
+
+## What you must not do
+
+- Do not use PM3 hardware, PM3 NG commands, or the upstream `pm3` client.
+- Do not run commands in dejima other than copying and starting `pm5proxy`.
+- Do not browse files, read logs, install packages, read `/dev/ttyACM0`
+  directly, or change configuration in dejima.
+- Do not delete the dejima Job or Pod. The user handles cleanup.
+- Do not substitute `socat`, `ser2net`, or another proxy for `pm5proxy`.
+- Do not expose the proxy through an Ingress or a public address.
+- Do not print or commit tokens or kubeconfigs.
+- Do not modify `reference/upstream-proxmark3`.
+- Do not add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
+
 ## Dejima policy
 
 The PM5 is attached to the `dejima` pod in the `aok` namespace. Against
