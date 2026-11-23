@@ -215,12 +215,43 @@ static void dma_rx_start(uint8_t *buf, uint16_t len_bytes, uint8_t width) {
     SSC_DMA_CHANNEL->ctrl_bit.chen = 1;
 }
 
+static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
+    uint32_t sum = 0;
+    uint8_t average;
+    uint16_t best = 0;
+    int best_delta = -1;
+
+    for (uint16_t i = 0; i < units; i++) {
+        uint8_t lo = buf[i * 2];
+        uint8_t hi = buf[i * 2 + 1];
+        sum += lo > hi ? lo : hi;
+    }
+    average = (uint8_t)(sum / units);
+
+    for (uint16_t i = 0; i < units; i++) {
+        uint8_t lo = buf[i * 2];
+        uint8_t hi = buf[i * 2 + 1];
+        int value = lo > hi ? lo : hi;
+        int delta = value > average ? value - average : average - value;
+        if (delta > best_delta) {
+            best_delta = delta;
+            best = i;
+        }
+    }
+
+    if (best > 8) {
+        return (uint16_t)((best - 8) * 2);
+    }
+    return 0;
+}
+
 int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
                   uint8_t *sample, uint16_t sample_len) {
     uint8_t buf[SSC_CAPTURE_BYTES];
     uint8_t width = mode == PM5_FPGA_SSC_SNIFF ? 2 : 1;
     uint16_t remaining_units;
     uint16_t conf_word;
+    uint16_t sample_offset = 0;
     int wait_ms;
 
     if (fpga_load() != 0) {
@@ -256,8 +287,15 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
     remaining_units = (uint16_t)SSC_DMA_CHANNEL->dtcnt_bit.cnt;
     *captured = (uint16_t)((ssc_dma_total_units - remaining_units) * width);
     *remaining = (uint16_t)(remaining_units * width);
+
+    if (mode == PM5_FPGA_SSC_SNIFF && ssc_dma_total_units > 0) {
+        sample_offset = sniffer_window_offset(buf, ssc_dma_total_units);
+        if (sample_offset + sample_len > sizeof(buf)) {
+            sample_offset = (uint16_t)(sizeof(buf) - sample_len);
+        }
+    }
     if (sample_len > 0) {
-        memcpy(sample, buf, sample_len);
+        memcpy(sample, buf + sample_offset, sample_len);
     }
 
     SSC_DMA_CHANNEL->ctrl_bit.chen = 0;
