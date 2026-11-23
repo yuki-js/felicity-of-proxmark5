@@ -6,7 +6,11 @@ host/bin/
 *.test
 *.exe
 
-# Firmware build output
+# Old C firmware build output
+oldfirmware/build/
+
+# Rust firmware build output
+firmware/target/
 firmware/build/
 
 # Rust diagnostic tool

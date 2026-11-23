@@ -1,98 +1,56 @@
-# Firmware
+# PM5 Rust firmware
 
-PM5-only firmware. The first milestone is deliberately small:
+PM5-only firmware for FeliCa, ISO14443A, and ISO14443B (ABF). This
+directory is the Rust implementation. The previous C firmware is kept in
+`oldfirmware/` as a reference and as a fallback for flashing tests.
 
-- 288 MHz core clock from the PM5 8 MHz crystal
-- USB CDC ACM device
-- `PING` and `GET_INFO` over the frame format in `docs/protocol.md`
+## Layout
 
-The FPGA bitstream is embedded in the image. `FPGA_INFO` loads it on first
-use and reads the Gowin IDCODE, USERCODE, and status over JTAG.
-`FELICA_POLL` sends a 212 kbps Polling request and returns IDm/PMm plus the
-parser state and a raw SSC sample for diagnosis. ISO14443B is not
-implemented yet.
+- `core/` is `pm5-core`: `no_std`, `#![forbid(unsafe_code)]`, and free of
+  hardware access. It contains the FeliCa parser and polling session, the
+  host protocol codec and dispatcher, the ISO 7816-4 APDU codec, and the
+  RF traits that the BSP will implement.
+- `app/` is `pm5-firmware`: the binary. It currently contains only the
+  `cortex-m-rt` entry point and a `wfi` loop. The BSP, USB CDC, and FPGA
+  loader are the next step.
+- `tools/check_image.py` validates the raw image before flashing.
 
-Verified on the real PM5:
+The layer boundary is described in `docs/architecture.md`. In short, the
+RF transport is shared, but each protocol keeps its own frame parser,
+commands, and errors. The protocol is selected by the host command; there
+is no automatic protocol detection.
 
-```text
-idcode=0x1100381b usercode=0x00004e9b status=0x0001f020
+## Build and test
+
+```sh
+rustup target add thumbv7em-none-eabi
+make test          # host tests for pm5-core
+make build         # ELF for thumbv7em-none-eabi and build/firmware.bin
 ```
 
-`ssc-test felica` configures the FPGA for ISO18092 listening, turns the field
-on briefly, and captures bytes from SPI4/DMA. `ssc-test sniff` captures the
-HF sniffer stream instead. `ssc-test probe` captures the ISO18092 envelope
-probe (min/max per 8 bit periods). A non-zero `captured` count means the SSC
-link is running.
+The target is `thumbv7em-none-eabi` (soft float) to match the C toolchain
+used by `oldfirmware/`. The image is linked at `0x08004000` because the
+PM5 bootrom occupies the first 16 KiB of flash.
 
-## Build
+Flashing uses the same bootrom path as before:
 
-The build uses the pinned AT32 HAL under
-`reference/upstream-proxmark3/armlib`. It compiles those vendor files
-directly and does not run `make` inside the reference submodule.
-
-```bash
-cd firmware
-make
-make test
+```sh
+host/cmd/pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
 ```
 
-Output:
+## Status
 
-- `build/firmware.elf`
-- `build/firmware.bin` — raw image linked for `0x08004000`
+- FeliCa parser, CRC-16/XMODEM, polling request/response, and the
+  false-sync/CRC recovery policy are ported and covered by host tests.
+- The host protocol frame codec, commands, `PING`, `GET_INFO`,
+  `REBOOT_BOOTLOADER`, `FELICA_POLL`, `FPGA_INFO`, and `FPGA_SSC_TEST`
+  dispatch are ported and tested with fake handlers.
+- ISO 7816-4 short APDU encoding and decoding are implemented and tested.
+- ISO14443A and ISO14443B modules are placeholders. The BSP, USB CDC, and
+  FPGA loader are not ported yet.
 
-`make test` builds `src/protocol.c` for the host and checks `PING`, `GET_INFO`,
-byte-by-byte framing, CRC rejection, and resynchronisation.
+## Migration notes
 
-## Flash
-
-The bootrom stays at `0x08000000-0x08003fff`. The application is linked at
-`0x08004000`. `pm5flash` writes the raw image through the bootrom's OLD
-frames.
-
-1. For the first write, put the PM5 into boot mode (hold the button while
-   resetting/powering on).
-2. Start the proxy on the machine that sees `/dev/ttyACM0`:
-
-   ```bash
-   ./pm5proxy -serial /dev/ttyACM0 -listen 127.0.0.1:4000
-   ```
-
-3. Flash:
-
-   ```bash
-   ./pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
-   ```
-
-`pm5flash` sends `CMD_HARDWARE_RESET` at the end and the application starts.
-
-After that, the running application can enter the bootrom by itself:
-
-```bash
-./pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
-./pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
-```
-
-The device re-enumerates after each reset. `pm5proxy` opens the serial port
-for each client, so it does not need to be restarted. On dejima, the new
-`/dev/ttyACM0` node may be `root:dialout 0660`; see
-`docs/for-ai-agents/dejima-access.md` if the proxy reports `Permission
-denied`.
-
-Test the application:
-
-```bash
-./pm5ctl -port tcp://127.0.0.1:4000 ping
-./pm5ctl -port tcp://127.0.0.1:4000 info
-```
-
-LED A turns on when the USB device is configured.
-
-## Recovery
-
-Keep a full-flash backup before the first write. If the custom image does not
-enumerate, use the bootrom/DFU recovery path. Do not write below
-`0x08004000`: that range contains the bootrom.
-
-The output length is about 11 KiB and is padded by `pm5flash` to a 2048-byte
-flash unit with `0xFF`.
+The old C firmware builds from `oldfirmware/` with its own Makefile. Do not
+add features there. Keep the C firmware buildable until the Rust firmware
+can be flashed and answers `PING` over USB.

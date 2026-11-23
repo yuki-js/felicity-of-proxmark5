@@ -32,19 +32,25 @@ answered with `0x81`.
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty |
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, state u8, len u16, crc_ok u8, raw_len u8, raw 16, IDm 8, PMm 8 |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
+| `0x21` | `0xA1` | `ISO14443A_REQA` | reserved; ISO14443A is not implemented yet |
 | `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) |
 | `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes |
 
 `GET_INFO` returns:
 
 ```json
-{"name":"pm5-felica-nfcb","felica":false,"nfcb":false}
+{"name":"pm5-abf","felica":false,"nfca":false,"nfcb":false}
 ```
 
-The first firmware implements only USB CDC, `PING`, and `GET_INFO`; it
-reports `false` for both RF capabilities until `FELICA_POLL` and
-`ISO14443B_REQB` are implemented. The in-memory fake device used by the host
-tests reports `true` so the host path can be tested independently.
+The host protocol is implemented in both the Go host and the Rust
+`pm5-core` crate. The C reference firmware in `oldfirmware/` implements USB
+CDC and the commands up to `FELICA_POLL`; the Rust firmware has the same
+codec and dispatch but is still missing the BSP and USB CDC. The in-memory
+fake device used by the host tests reports `true` so the host path can be
+tested independently.
+
+The command numbers are shared by `host/internal/protocol/frame.go` and
+`firmware/core/src/protocol/command.rs`. Change both together.
 
 `REBOOT_BOOTLOADER` sends its response, then the firmware writes the PM5
 bootrom common area and resets the MCU. The USB CDC device re-enumerates, so

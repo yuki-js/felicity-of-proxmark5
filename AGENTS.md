@@ -2,10 +2,12 @@
 
 ## Scope
 
-- PM5 only. FeliCa at 212 kbps and ISO14443B / ISO 7816-4 APDU.
+- PM5 only. ABF: ISO14443A, ISO14443B, and FeliCa at 212 kbps, with ISO 7816-4
+  short APDUs for ISO14443B.
+- DEP and NDEF are logical layers; they are not implemented yet.
 - No PM3, PM3 NG, `pm3` client, LF, iCLASS, Legic, or ISO15693.
 - `reference/upstream-proxmark3` and `reference/felica-rs` are read-only.
-- Host code is Go; firmware is C.
+- Host code is Go. `firmware/` is Rust. `oldfirmware/` is the C reference.
 
 ## Must
 
@@ -23,6 +25,12 @@
   known-failure section in `docs/for-ai-agents/dejima-access.md` before
   changing anything.
 - Keep the project PM5-only and PM3-free.
+- Read `docs/architecture.md` before changing the Rust firmware layout.
+- Keep `pm5-core` `no_std` and free of `unsafe` code.
+- Add new firmware work only in `firmware/`. Keep `oldfirmware/` buildable as
+  the C reference until the Rust firmware reaches parity.
+- Keep the protocol layers separate: shared RF transport, per-protocol frame
+  codecs. Do not add a generic NFC frame or protocol trait.
 
 ## Must not
 
@@ -50,6 +58,7 @@ The restriction applies only to dejima. Repository work is not restricted.
 
 ## If context is lost
 
-Read this file and `docs/for-ai-agents/dejima-access.md` before touching
-dejima. Do not guess the access method. If `cmd/proxy` is missing, stop and ask
-the user.
+Read this file, `docs/architecture.md`, and
+`docs/for-ai-agents/dejima-access.md` before touching dejima or the Rust
+firmware layout. Do not guess the access method. If `cmd/proxy` is missing, stop
+and ask the user.
