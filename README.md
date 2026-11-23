@@ -20,6 +20,7 @@ docs/rc-s380.md            RC-S380 diagnostic reader notes
 docs/for-ai-agents/        instructions for AI agents
 reference/upstream-proxmark3  pinned upstream source for reference
 reference/felica-rs        pinned RC-S380 / FeliCa Rust reference
+tools/rcs380/              RC-S380 diagnostic CLI (Rust, crates.io felica)
 ```
 
 ## Current status

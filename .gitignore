@@ -8,3 +8,6 @@ host/bin/
 
 # Firmware build output
 firmware/build/
+
+# Rust diagnostic tool
+tools/rcs380/target/

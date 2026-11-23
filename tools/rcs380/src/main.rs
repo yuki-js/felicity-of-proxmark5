@@ -1,0 +1,144 @@
+//! RC-S380 diagnostic CLI for PM5 FeliCa tests.
+//!
+//! This is not part of the PM5 firmware. It drives the Sony RC-S380 through
+//! the published `felica` crate.
+
+use std::env;
+use std::error::Error;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use felica::felica_standard::{
+    EmulatedArea, EmulatedService, EmulatedSystem, FelicaStandard, FelicaStandardEmulator,
+};
+use felica::{LocalTarget, ReaderPreference, ServiceCode, open_port100, open_reader};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = env::args().collect();
+    let command = args.get(1).map(String::as_str).unwrap_or("help");
+
+    match command {
+        "info" => info(),
+        "carrier" => carrier(parse_seconds(&args, 2, 5)?),
+        "poll" => poll(parse_seconds(&args, 2, 10)?),
+        "emulate" => emulate(),
+        _ => {
+            usage();
+            Ok(())
+        }
+    }
+}
+
+fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box<dyn Error>> {
+    match args.get(index) {
+        Some(value) => Ok(value.parse()?),
+        None => Ok(default),
+    }
+}
+
+fn usage() {
+    eprintln!("usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate>");
+    eprintln!();
+    eprintln!("  info              show the attached reader");
+    eprintln!("  carrier [secs]    turn the RF carrier on for N seconds (default 5)");
+    eprintln!("  poll [secs]       poll FeliCa cards for N seconds (default 10)");
+    eprintln!("  emulate           emulate a FeliCa Standard card until interrupted");
+}
+
+fn info() -> Result<(), Box<dyn Error>> {
+    let reader = open_reader(ReaderPreference::ForcePort100)?;
+    println!(
+        "reader: {} - {} ({})",
+        reader.vendor_name().unwrap_or("unknown"),
+        reader.product_name().unwrap_or("unknown"),
+        reader.chipset_name()
+    );
+    Ok(())
+}
+
+fn carrier(seconds: u64) -> Result<(), Box<dyn Error>> {
+    let mut device = open_port100()?;
+    device.chipset().switch_rf(true)?;
+    println!("carrier on for {seconds}s");
+    thread::sleep(Duration::from_secs(seconds));
+    device.mute()?;
+    println!("carrier off");
+    Ok(())
+}
+
+fn poll(seconds: u64) -> Result<(), Box<dyn Error>> {
+    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let start = Instant::now();
+    let mut ok = 0u32;
+    let mut fail = 0u32;
+
+    while start.elapsed() < Duration::from_secs(seconds) {
+        match FelicaStandard::polling_multi(
+            reader.driver_mut(),
+            &["212F", "424F"],
+            0xFFFF,
+            0x00,
+            0x00,
+        ) {
+            Ok((_, result)) => {
+                ok += 1;
+                println!(
+                    "OK  idm={} pmm={}",
+                    hex::encode(&result.idm),
+                    hex::encode(&result.pmm)
+                );
+            }
+            Err(err) => {
+                fail += 1;
+                println!("ERR {err}");
+            }
+        }
+    }
+
+    println!("poll done: ok={ok} fail={fail}");
+    Ok(())
+}
+
+fn emulate() -> Result<(), Box<dyn Error>> {
+    let mut device = open_port100()?;
+
+    let idm: [u8; 8] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF];
+    let pmm: [u8; 8] = [0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+    let mut system = EmulatedSystem::new(0x0123, idm, pmm)?;
+    system.add_service(EmulatedService::new(ServiceCode::new(0x0048), 12))?;
+
+    let mut area = EmulatedArea::new(0x1000, 0x1FFF)?;
+    area.add_service(EmulatedService::new(ServiceCode::new(0x1009), 8))?;
+    system.add_area(area)?;
+
+    let mut emulator = FelicaStandardEmulator::new();
+    emulator.add_system(system);
+
+    let target = LocalTarget::new("212F")?;
+    println!("emulating FeliCa Standard system 0x0123; waiting for an initiator");
+
+    loop {
+        let local = match device.listen_type_f(&target, 1.0, |request| {
+            emulator.polling_response(request.system_code, request.request_code)
+        })? {
+            Some(local) => local,
+            None => continue,
+        };
+
+        let Some(first_frame) = local.data.tt3_cmd else {
+            continue;
+        };
+
+        let mut next_frame = Some(first_frame);
+        while let Some(frame) = next_frame {
+            let response = match emulator.handle_frame(&frame) {
+                Some(response) => response,
+                None => break,
+            };
+            next_frame = device.send_response_receive_command(&response, 1000)?;
+        }
+
+        emulator.power_off();
+    }
+}

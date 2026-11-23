@@ -1,0 +1,15 @@
+[package]
+name = "rcs380"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "RC-S380 diagnostic CLI for PM5 FeliCa tests"
+license = "MIT"
+
+[dependencies]
+felica = "1.0.6"
+hex = "0.4"
+
+# felica enables rusb's default system-libusb path. Ask for the vendored
+# libusb so this builds on machines without libusb development headers.
+rusb = { version = "0.9", features = ["vendored"] }
