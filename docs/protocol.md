@@ -30,7 +30,7 @@ answered with `0x81`.
 | `0x01` | `0x81` | `PING` | empty |
 | `0x02` | `0x82` | `GET_INFO` | response: JSON |
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty |
-| `0x10` | `0x90` | `FELICA_POLL` | request: system code; response: IDm |
+| `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, IDm 8, PMm 8 |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
 | `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) |
 | `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes |
@@ -65,5 +65,7 @@ bytes from the SSC/DMA path:
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
 The FPGA mode is turned off before the response is sent.
 
-`FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
-the host or firmware yet. They are the next milestones.
+`FELICA_POLL` sends a 212 kbps FeliCa Polling request with timeslot 0. The
+response status is 0 for success, 1 for no or invalid card response, and 2
+for a local FPGA/setup error. `ISO14443B_REQB` is defined here but not
+implemented yet.

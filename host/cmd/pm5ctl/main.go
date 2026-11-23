@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/yuki-js/felicity-of-proxmark5/host/internal/device"
@@ -13,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|ssc-test [felica|sniff]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -52,6 +53,23 @@ func main() {
 		fmt.Printf("idcode=0x%08x usercode=0x%08x status=0x%08x\n", info.IDCode, info.UserCode, info.Status)
 		if info.Status == 0xffffffff {
 			fail(fmt.Errorf("FPGA bitstream load failed"))
+		}
+	case "felica-poll":
+		systemCode := uint64(0xffff)
+		if len(args) == 2 {
+			value, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimPrefix(args[1], "0x"), "0X"), 16, 16)
+			if err != nil {
+				fail(fmt.Errorf("parse system code %q: %w", args[1], err))
+			}
+			systemCode = value
+		}
+		poll, err := d.FelicaPoll(uint16(systemCode))
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("status=%d idm=% x pmm=% x\n", poll.Status, poll.IDm, poll.PMm)
+		if poll.Status != 0 {
+			fail(fmt.Errorf("FeliCa polling failed (status %d)", poll.Status))
 		}
 	case "ssc-test":
 		mode := uint8(0)

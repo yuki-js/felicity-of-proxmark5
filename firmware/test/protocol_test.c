@@ -12,6 +12,7 @@ static int tx_count;
 static int reboot_count;
 static int fpga_fail;
 static int ssc_fail;
+static int poll_fail;
 static uint8_t last_ssc_mode;
 static uint32_t fpga_idcode;
 static uint32_t fpga_usercode;
@@ -44,6 +45,16 @@ static int fake_ssc(uint8_t mode, uint16_t *captured, uint16_t *remaining,
     sample[1] = 0xad;
     sample[2] = 0xbe;
     sample[3] = 0xef;
+    return 0;
+}
+
+static int fake_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
+    (void)system_code;
+    if (poll_fail) {
+        return 1;
+    }
+    memset(idm, 0x11, 8);
+    memset(pmm, 0x22, 8);
     return 0;
 }
 
@@ -124,6 +135,7 @@ static void reset_capture(void) {
     reboot_count = 0;
     fpga_fail = 0;
     ssc_fail = 0;
+    poll_fail = 0;
     last_ssc_mode = 0;
     fpga_idcode = 0;
     fpga_usercode = 0;
@@ -320,6 +332,41 @@ static int test_fpga_ssc_failure(void) {
     return check_response(0x31, 15, want, sizeof(want));
 }
 
+static int test_felica_poll(void) {
+    uint8_t frame[32];
+    uint8_t want[17];
+    uint8_t system_code[2] = {0xff, 0xff};
+    size_t n = make_frame(frame, 0x10, 16, system_code, sizeof(system_code));
+
+    reset_capture();
+    protocol_feed(frame, n);
+    if (tx_count != 1) {
+        fprintf(stderr, "felica_poll: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    want[0] = 0;
+    memset(&want[1], 0x11, 8);
+    memset(&want[9], 0x22, 8);
+    return check_response(0x10, 16, want, sizeof(want));
+}
+
+static int test_felica_poll_failure(void) {
+    uint8_t frame[32];
+    uint8_t want[17] = {0};
+    uint8_t system_code[2] = {0xff, 0xff};
+    size_t n = make_frame(frame, 0x10, 17, system_code, sizeof(system_code));
+
+    reset_capture();
+    poll_fail = 1;
+    protocol_feed(frame, n);
+    if (tx_count != 1) {
+        fprintf(stderr, "felica_poll failure: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    want[0] = 1;
+    return check_response(0x10, 17, want, sizeof(want));
+}
+
 static int test_ignores_responses(void) {
     uint8_t frame[32];
     size_t n = make_frame(frame, 0x81, 5, NULL, 0);
@@ -342,6 +389,8 @@ int main(void) {
         {"ping byte by byte", test_ping_byte_by_byte},
         {"get_info", test_get_info},
         {"reboot bootloader", test_reboot_bootloader},
+        {"felica poll", test_felica_poll},
+        {"felica poll failure", test_felica_poll_failure},
         {"fpga info", test_fpga_info},
         {"fpga info failure", test_fpga_info_failure},
         {"fpga ssc", test_fpga_ssc},
@@ -350,7 +399,7 @@ int main(void) {
         {"ignore responses", test_ignores_responses},
     };
 
-    protocol_init(capture, fake_reboot, fake_fpga_info, fake_ssc);
+    protocol_init(capture, fake_reboot, fake_fpga_info, fake_ssc, fake_felica_poll);
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         if (tests[i].fn() != 0) {
             fprintf(stderr, "FAIL: %s\n", tests[i].name);

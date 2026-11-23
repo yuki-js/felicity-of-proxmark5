@@ -49,7 +49,8 @@ int main(void) {
         }
     }
 
-    protocol_init(usb_cdc_write, board_reboot_to_bootloader, fpga_read_info, fpga_ssc_test);
+    protocol_init(usb_cdc_write, board_reboot_to_bootloader, fpga_read_info, fpga_ssc_test,
+                  fpga_felica_poll);
 
     for (;;) {
         uint8_t buf[64];

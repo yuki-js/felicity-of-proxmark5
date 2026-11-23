@@ -14,4 +14,8 @@ enum {
 int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
                   uint8_t *sample, uint16_t sample_len);
 
+/* Send one FeliCa Polling request and copy the IDm/PMm from the response.
+ * Returns 0 on success, 1 on no/invalid response, -1 on hardware setup error. */
+int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm);
+
 #endif

@@ -13,6 +13,7 @@
 #define PM5_CMD_PING               0x01
 #define PM5_CMD_GET_INFO           0x02
 #define PM5_CMD_REBOOT_BOOTLOADER  0x0f
+#define PM5_CMD_FELICA_POLL        0x10
 #define PM5_CMD_FPGA_INFO          0x30
 #define PM5_CMD_FPGA_SSC_TEST      0x31
 #define PM5_RESPONSE_FLAG          0x80
@@ -24,6 +25,7 @@ static pm5_write_fn write_fn;
 static pm5_reboot_fn reboot_fn;
 static pm5_fpga_info_fn fpga_info_fn;
 static pm5_fpga_ssc_fn fpga_ssc_fn;
+static pm5_felica_poll_fn felica_poll_fn;
 
 static void put_u16_le(uint8_t *p, uint16_t value) {
     p[0] = (uint8_t)(value & 0xff);
@@ -109,6 +111,25 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
                 reboot_fn();
             }
             break;
+        case PM5_CMD_FELICA_POLL: {
+            uint16_t system_code = 0xffff;
+            uint8_t idm[8] = {0};
+            uint8_t pmm[8] = {0};
+            uint8_t payload[17];
+            int result = 1;
+
+            if (len >= 2) {
+                system_code = (uint16_t)payload[0] | (uint16_t)((uint16_t)payload[1] << 8);
+            }
+            if (felica_poll_fn != 0) {
+                result = felica_poll_fn(system_code, idm, pmm);
+            }
+            payload[0] = result == 0 ? 0 : (result < 0 ? 2 : 1);
+            memcpy(&payload[1], idm, sizeof(idm));
+            memcpy(&payload[9], pmm, sizeof(pmm));
+            send_response(command, sequence, payload, sizeof(payload));
+            break;
+        }
         case PM5_CMD_FPGA_INFO: {
             uint32_t idcode = 0;
             uint32_t usercode = 0;
@@ -192,11 +213,13 @@ static void process(void) {
     }
 }
 
-void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn, pm5_fpga_info_fn ffn, pm5_fpga_ssc_fn sfn) {
+void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn, pm5_fpga_info_fn ffn,
+                   pm5_fpga_ssc_fn sfn, pm5_felica_poll_fn pfn) {
     write_fn = fn;
     reboot_fn = rfn;
     fpga_info_fn = ffn;
     fpga_ssc_fn = sfn;
+    felica_poll_fn = pfn;
     rx_len = 0;
 }
 

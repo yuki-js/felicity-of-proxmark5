@@ -16,6 +16,26 @@ func TestPingFake(t *testing.T) {
 	}
 }
 
+func TestFelicaPollFake(t *testing.T) {
+	tconn := transport.NewFake()
+	defer tconn.Close()
+
+	d := New(tconn)
+	poll, err := d.FelicaPoll(0xffff)
+	if err != nil {
+		t.Fatalf("FelicaPoll: %v", err)
+	}
+	if poll.Status != 0 {
+		t.Fatalf("Status = %d", poll.Status)
+	}
+	if poll.IDm[0] != 0x01 || poll.IDm[7] != 0x08 {
+		t.Fatalf("IDm = % x", poll.IDm)
+	}
+	if poll.PMm[0] != 0x11 || poll.PMm[7] != 0x18 {
+		t.Fatalf("PMm = % x", poll.PMm)
+	}
+}
+
 func TestFPGAInfoFake(t *testing.T) {
 	tconn := transport.NewFake()
 	defer tconn.Close()

@@ -131,6 +131,30 @@ func (d *Device) FPGAInfo() (FPGAInfo, error) {
 	}, nil
 }
 
+// FelicaPoll is the result of a FeliCa Polling request.
+type FelicaPoll struct {
+	Status uint8
+	IDm    [8]byte
+	PMm    [8]byte
+}
+
+// FelicaPoll asks the PM5 to poll a FeliCa card.
+func (d *Device) FelicaPoll(systemCode uint16) (FelicaPoll, error) {
+	payload := []byte{byte(systemCode), byte(systemCode >> 8)}
+	resp, err := d.roundTrip(protocol.CmdFelicaPoll, payload)
+	if err != nil {
+		return FelicaPoll{}, err
+	}
+	if len(resp.Payload) != 17 {
+		return FelicaPoll{}, fmt.Errorf("felica poll: payload length = %d, want 17", len(resp.Payload))
+	}
+	var out FelicaPoll
+	out.Status = resp.Payload[0]
+	copy(out.IDm[:], resp.Payload[1:9])
+	copy(out.PMm[:], resp.Payload[9:17])
+	return out, nil
+}
+
 // FPGASSC is a short raw capture from the FPGA SSC link.
 type FPGASSC struct {
 	Captured  uint16

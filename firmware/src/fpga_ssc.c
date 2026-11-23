@@ -1,5 +1,6 @@
 #include "fpga_ssc.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #include "board.h"
@@ -57,7 +58,179 @@
 
 #define SSC_CAPTURE_BYTES   4096
 
+#define FELICA_MAX_RF_FRAME_SIZE 260
+#define FELICA_SYNC_16BIT   0xb24d
+#define FELICA_CMD_POLLING  0x00
+#define FELICA_RES_POLLING  0x01
+
+enum {
+    FELICA_STATE_UNSYNCD,
+    FELICA_STATE_TRYING_SYNC,
+    FELICA_STATE_GET_LENGTH,
+    FELICA_STATE_GET_DATA,
+    FELICA_STATE_GET_CRC,
+    FELICA_STATE_FULL,
+};
+
+enum {
+    FELICA_POLARITY_UNKNOWN = 0,
+    FELICA_POLARITY_NORMAL = 1,
+    FELICA_POLARITY_INVERTED = 2,
+};
+
+typedef struct {
+    uint8_t state;
+    uint16_t shift_reg;
+    uint16_t shift_reg_inv;
+    int pos_cnt;
+    bool crc_ok;
+    int rem_len;
+    uint16_t len;
+    uint8_t byte_offset;
+    uint8_t polarity;
+    uint8_t *frame;
+} felica_frame_t;
+
 static uint16_t ssc_dma_total_units;
+
+/* The FeliCa frame state machine below is derived from the Proxmark3
+ * armsrc/felica.c parser (GPLv3). The FPGA still emits the same LSB-first
+ * demodulated byte stream. */
+static uint8_t reflect8(uint8_t value) {
+    return (uint8_t)(__RBIT(value) >> 24);
+}
+
+static uint16_t crc16_xmodem(const uint8_t *data, size_t len) {
+    uint16_t crc = 0;
+
+    for (size_t i = 0; i < len; i++) {
+        crc ^= (uint16_t)data[i] << 8;
+        for (int bit = 0; bit < 8; bit++) {
+            if (crc & 0x8000) {
+                crc = (uint16_t)((crc << 1) ^ 0x1021);
+            } else {
+                crc = (uint16_t)(crc << 1);
+            }
+        }
+    }
+    return crc;
+}
+
+static bool felica_check_crc(const uint8_t *data, size_t len) {
+    return crc16_xmodem(data, len) == 0;
+}
+
+static void felica_frame_reset(felica_frame_t *frame, uint8_t *buffer) {
+    frame->state = FELICA_STATE_UNSYNCD;
+    frame->shift_reg = 0;
+    frame->shift_reg_inv = 0;
+    frame->pos_cnt = 0;
+    frame->crc_ok = false;
+    frame->rem_len = 0;
+    frame->len = 0;
+    frame->byte_offset = 0;
+    frame->polarity = FELICA_POLARITY_UNKNOWN;
+    frame->frame = buffer;
+}
+
+static void felica_shift_in_byte(felica_frame_t *frame, uint8_t value) {
+    for (uint8_t i = 0; i < frame->byte_offset; i++) {
+        frame->frame[frame->pos_cnt] = (uint8_t)((frame->frame[frame->pos_cnt] << 1) + (value & 1));
+        value >>= 1;
+    }
+    frame->pos_cnt++;
+    frame->rem_len--;
+    for (uint8_t i = frame->byte_offset; i < 8; i++) {
+        frame->frame[frame->pos_cnt] = (uint8_t)((frame->frame[frame->pos_cnt] << 1) + (value & 1));
+        value >>= 1;
+    }
+}
+
+static void felica_process_byte(felica_frame_t *frame, uint8_t value) {
+    switch (frame->state) {
+        case FELICA_STATE_UNSYNCD:
+            if (value > 0) {
+                frame->shift_reg = reflect8(value);
+                frame->shift_reg_inv = (uint8_t)~reflect8(value);
+                frame->polarity = FELICA_POLARITY_UNKNOWN;
+                frame->state = FELICA_STATE_TRYING_SYNC;
+            }
+            break;
+
+        case FELICA_STATE_TRYING_SYNC: {
+            uint8_t normal = value;
+            uint8_t inverted = (uint8_t)~value;
+
+            for (uint8_t i = 0; i < 8; i++) {
+                bool sync_normal = frame->shift_reg == FELICA_SYNC_16BIT;
+                bool sync_inverted = frame->shift_reg_inv == FELICA_SYNC_16BIT;
+
+                if (sync_normal || sync_inverted) {
+                    uint8_t shifted = sync_inverted ? inverted : normal;
+                    frame->state = FELICA_STATE_GET_LENGTH;
+                    frame->frame[0] = 0xb2;
+                    frame->frame[1] = 0x4d;
+                    frame->frame[2] = 0;
+                    frame->byte_offset = i;
+                    frame->polarity = sync_inverted ? FELICA_POLARITY_INVERTED : FELICA_POLARITY_NORMAL;
+                    for (uint8_t j = i; j < 8; j++) {
+                        frame->frame[2] = (uint8_t)((frame->frame[2] << 1) + (shifted & 1));
+                        shifted >>= 1;
+                    }
+                    frame->pos_cnt = 2;
+                    return;
+                }
+
+                frame->shift_reg = (uint16_t)((frame->shift_reg << 1) + (normal & 1));
+                frame->shift_reg_inv = (uint16_t)((frame->shift_reg_inv << 1) + (inverted & 1));
+                normal >>= 1;
+                inverted >>= 1;
+            }
+            break;
+        }
+
+        case FELICA_STATE_GET_LENGTH:
+            if (frame->polarity == FELICA_POLARITY_INVERTED) {
+                value = (uint8_t)~value;
+            }
+            felica_shift_in_byte(frame, value);
+            if (frame->frame[2] == 0 || (frame->frame[2] + 4 > FELICA_MAX_RF_FRAME_SIZE)) {
+                felica_frame_reset(frame, frame->frame);
+                break;
+            }
+            frame->rem_len = frame->frame[2] - 1;
+            frame->len = (uint16_t)(frame->frame[2] + 4);
+            frame->state = FELICA_STATE_GET_DATA;
+            break;
+
+        case FELICA_STATE_GET_DATA:
+            if (frame->polarity == FELICA_POLARITY_INVERTED) {
+                value = (uint8_t)~value;
+            }
+            felica_shift_in_byte(frame, value);
+            if (frame->rem_len <= 0) {
+                frame->state = FELICA_STATE_GET_CRC;
+                frame->rem_len = 2;
+            }
+            break;
+
+        case FELICA_STATE_GET_CRC:
+            if (frame->polarity == FELICA_POLARITY_INVERTED) {
+                value = (uint8_t)~value;
+            }
+            felica_shift_in_byte(frame, value);
+            if (frame->rem_len <= 0) {
+                frame->rem_len = 0;
+                frame->crc_ok = frame->len >= 5 &&
+                                felica_check_crc(frame->frame + 2, (size_t)frame->len - 2);
+                frame->state = FELICA_STATE_FULL;
+            }
+            break;
+
+        default:
+            break;
+    }
+}
 
 static void fpga_switch_init(void) {
     gpio_init_type init;
@@ -213,6 +386,84 @@ static void dma_rx_start(uint8_t *buf, uint16_t len_bytes, uint8_t width) {
 
     SSC_DMA->clr = SSC_DMA_DONE_FLAG;
     SSC_DMA_CHANNEL->ctrl_bit.chen = 1;
+}
+
+static int ssc_tx_byte(uint8_t value) {
+    for (uint32_t i = 0; i < 1000000; i++) {
+        if ((SSC_SPI->sts & SPI_I2S_TDBE_FLAG) != 0) {
+            /* The frame is MSB-first while the SSC is configured LSB-first. */
+            SSC_SPI->dt = (uint16_t)(__RBIT(value) >> 24);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+int fpga_felica_poll(uint16_t system_code, uint8_t *idm, uint8_t *pmm) {
+    uint8_t frame_buffer[FELICA_MAX_RF_FRAME_SIZE];
+    felica_frame_t frame;
+    uint8_t poll[10] = {0xb2, 0x4d, 0x06, FELICA_CMD_POLLING, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00};
+    uint16_t crc;
+
+    if (fpga_load() != 0) {
+        return -1;
+    }
+
+    fpga_switch_init();
+    cmd_gpio_init();
+    cmd_spi_init();
+    ssc_init(1);
+
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER);
+    board_delay_ms(100);
+
+    poll[4] = (uint8_t)(system_code >> 8);
+    poll[5] = (uint8_t)system_code;
+    poll[6] = 0x00;
+    poll[7] = 0x00;
+    crc = crc16_xmodem(poll + 2, 6);
+    poll[8] = (uint8_t)(crc >> 8);
+    poll[9] = (uint8_t)(crc & 0xff);
+
+    for (int i = 0; i < 6; i++) {
+        if (ssc_tx_byte(0x00) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+    }
+    for (int i = 0; i < (int)sizeof(poll); i++) {
+        if (ssc_tx_byte(poll[i]) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+    }
+
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER | FPGA_HF_ISO18092_FLAG_NOMOD);
+
+    if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
+        (void)SSC_SPI->dt;
+    }
+
+    felica_frame_reset(&frame, frame_buffer);
+    for (uint32_t i = 0; i < 2000000 && frame.state != FELICA_STATE_FULL; i++) {
+        if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
+            uint8_t value = (uint8_t)SSC_SPI->dt;
+            felica_process_byte(&frame, value);
+        }
+    }
+
+    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+
+    if (frame.state != FELICA_STATE_FULL || !frame.crc_ok || frame.len < 20 ||
+            frame.frame[3] != FELICA_RES_POLLING) {
+        return 1;
+    }
+
+    memcpy(idm, frame.frame + 4, 8);
+    memcpy(pmm, frame.frame + 12, 8);
+    return 0;
 }
 
 static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
