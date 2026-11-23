@@ -14,19 +14,22 @@ PM5-only minimal FeliCa / NFC-B reader. Proxmark5 最高の瞬間.
 
 ```text
 firmware/                  PM5-only application firmware
-host/                      Go host CLI and protocol tests
+host/                      Go host CLI, proxy, and protocol tests
 docs/protocol.md           host <-> PM5 frame format
+docs/for-ai-agents/        instructions for AI agents
 reference/upstream-proxmark3  pinned upstream source for reference
 ```
 
 ## Current status
 
-The host-side walking skeleton is in `host/`. It uses an in-memory fake PM5
-that answers `PING` and `GET_INFO`; the USB serial transport and the firmware
-are next.
+The host side has `pm5ctl` and `pm5proxy`. `pm5ctl` supports the in-memory
+fake device and `tcp://`; `pm5proxy` bridges a serial port to TCP. The
+firmware is next.
 
 ```bash
 cd host
 go test ./...
 go run ./cmd/pm5ctl ping
+go run ./cmd/proxy -serial /dev/ttyACM0 -listen 127.0.0.1:4000
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
 ```

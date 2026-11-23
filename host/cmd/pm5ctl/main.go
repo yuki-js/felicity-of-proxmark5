@@ -4,13 +4,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/yuki-js/felicity-of-proxmark5/host/internal/device"
 	"github.com/yuki-js/felicity-of-proxmark5/host/internal/transport"
 )
 
 func main() {
-	port := flag.String("port", "", "serial port; empty uses the fake device")
+	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
 		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info>\n")
 		flag.PrintDefaults()
@@ -23,12 +24,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	var t transport.Transport
-	if *port == "" {
-		t = transport.NewFake()
-	} else {
-		fmt.Fprintln(os.Stderr, "serial transport is not implemented yet")
-		os.Exit(2)
+	t, err := openTransport(*port)
+	if err != nil {
+		fail(err)
 	}
 	defer t.Close()
 
@@ -50,6 +48,16 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+}
+
+func openTransport(port string) (transport.Transport, error) {
+	if port == "" {
+		return transport.NewFake(), nil
+	}
+	if strings.HasPrefix(port, "tcp://") {
+		return transport.DialTCP(strings.TrimPrefix(port, "tcp://"))
+	}
+	return nil, fmt.Errorf("unsupported port %q; use tcp://host:port or leave empty", port)
 }
 
 func fail(err error) {

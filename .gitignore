@@ -1,5 +1,7 @@
 # Go
 host/pm5ctl
+host/pm5proxy
+host/proxy
 host/bin/
 *.test
 *.exe
