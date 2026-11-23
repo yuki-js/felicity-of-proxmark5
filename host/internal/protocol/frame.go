@@ -31,11 +31,12 @@ const (
 type Command uint8
 
 const (
-	CmdPing          Command = 0x01
-	CmdGetInfo       Command = 0x02
-	CmdFelicaPoll    Command = 0x10
-	CmdISO14443BReqB Command = 0x20
-	responseFlag     Command = 0x80
+	CmdPing             Command = 0x01
+	CmdGetInfo          Command = 0x02
+	CmdRebootBootloader Command = 0x0f
+	CmdFelicaPoll       Command = 0x10
+	CmdISO14443BReqB    Command = 0x20
+	responseFlag        Command = 0x80
 )
 
 // Response returns the response command for a request command.

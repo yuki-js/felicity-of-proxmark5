@@ -10,14 +10,16 @@
 #define PM5_MAX_PAYLOAD     4096
 #define PM5_MAX_FRAME       (PM5_HEADER_SIZE + PM5_MAX_PAYLOAD + PM5_CRC_SIZE)
 
-#define PM5_CMD_PING        0x01
-#define PM5_CMD_GET_INFO    0x02
-#define PM5_RESPONSE_FLAG   0x80
+#define PM5_CMD_PING               0x01
+#define PM5_CMD_GET_INFO           0x02
+#define PM5_CMD_REBOOT_BOOTLOADER  0x0f
+#define PM5_RESPONSE_FLAG          0x80
 
 static uint8_t rx_buf[PM5_MAX_FRAME];
 static size_t rx_len;
 static uint8_t tx_buf[PM5_MAX_FRAME];
 static pm5_write_fn write_fn;
+static pm5_reboot_fn reboot_fn;
 
 static uint16_t crc16_ccitt_false(const uint8_t *data, size_t len) {
     uint16_t crc = 0xffff;
@@ -85,6 +87,12 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
         case PM5_CMD_GET_INFO:
             send_response(command, sequence, info, (uint16_t)(sizeof(info) - 1));
             break;
+        case PM5_CMD_REBOOT_BOOTLOADER:
+            send_response(command, sequence, NULL, 0);
+            if (reboot_fn != 0) {
+                reboot_fn();
+            }
+            break;
         default:
             break;
     }
@@ -136,8 +144,9 @@ static void process(void) {
     }
 }
 
-void protocol_init(pm5_write_fn fn) {
+void protocol_init(pm5_write_fn fn, pm5_reboot_fn rfn) {
     write_fn = fn;
+    reboot_fn = rfn;
     rx_len = 0;
 }
 

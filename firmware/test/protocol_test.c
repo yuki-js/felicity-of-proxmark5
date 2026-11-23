@@ -9,6 +9,11 @@
 static uint8_t last_tx[MAX_TX];
 static size_t last_tx_len;
 static int tx_count;
+static int reboot_count;
+
+static void fake_reboot(void) {
+    reboot_count++;
+}
 
 static uint16_t crc16(const uint8_t *data, size_t len) {
     uint16_t crc = 0xffff;
@@ -84,6 +89,7 @@ static int check_response(uint8_t cmd, uint8_t seq, const uint8_t *payload, uint
 static void reset_capture(void) {
     last_tx_len = 0;
     tx_count = 0;
+    reboot_count = 0;
 }
 
 static int test_ping(void) {
@@ -154,6 +160,23 @@ static int test_noise_and_resync(void) {
     return check_response(0x01, 4, NULL, 0);
 }
 
+static int test_reboot_bootloader(void) {
+    uint8_t frame[32];
+    size_t n = make_frame(frame, 0x0f, 11, NULL, 0);
+
+    reset_capture();
+    protocol_feed(frame, n);
+    if (tx_count != 1) {
+        fprintf(stderr, "reboot: tx_count = %d, want 1\n", tx_count);
+        return -1;
+    }
+    if (reboot_count != 1) {
+        fprintf(stderr, "reboot: reboot_count = %d, want 1\n", reboot_count);
+        return -1;
+    }
+    return check_response(0x0f, 11, NULL, 0);
+}
+
 static int test_ignores_responses(void) {
     uint8_t frame[32];
     size_t n = make_frame(frame, 0x81, 5, NULL, 0);
@@ -175,11 +198,12 @@ int main(void) {
         {"ping", test_ping},
         {"ping byte by byte", test_ping_byte_by_byte},
         {"get_info", test_get_info},
+        {"reboot bootloader", test_reboot_bootloader},
         {"noise and resync", test_noise_and_resync},
         {"ignore responses", test_ignores_responses},
     };
 
-    protocol_init(capture);
+    protocol_init(capture, fake_reboot);
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         if (tests[i].fn() != 0) {
             fprintf(stderr, "FAIL: %s\n", tests[i].name);

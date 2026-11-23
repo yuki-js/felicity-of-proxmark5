@@ -112,6 +112,33 @@ void board_led_a(int on) {
     }
 }
 
+/* The bootrom keeps a 32-byte common area at the top of SRAM. The layout is
+ * magic (4 bytes), version (1), command (1), flags (1), then arguments. The
+ * application linker script leaves this area alone. */
+#define PM5_COMMON_AREA_ADDR 0x2007ffe0u
+#define PM5_COMMON_AREA_MAGIC 0x43334d50u /* "PM3C" */
+#define PM5_COMMON_AREA_VERSION 1
+#define PM5_COMMON_AREA_CMD_ENTER_FLASH_MODE 1
+
+void board_reboot_to_bootloader(void) {
+    volatile uint8_t *area = (volatile uint8_t *)PM5_COMMON_AREA_ADDR;
+
+    /* Give the USB stack time to hand the acknowledgement to the host before
+     * the CDC device disappears. */
+    board_delay_ms(100);
+
+    *(volatile uint32_t *)area = PM5_COMMON_AREA_MAGIC;
+    area[4] = PM5_COMMON_AREA_VERSION;
+    area[5] = PM5_COMMON_AREA_CMD_ENTER_FLASH_MODE;
+
+    __DSB();
+    __ISB();
+    NVIC_SystemReset();
+
+    for (;;) {
+    }
+}
+
 void board_delay_ms(uint32_t ms) {
     while (ms--) {
         for (volatile uint32_t i = 0; i < 72000; i++) {

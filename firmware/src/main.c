@@ -47,7 +47,7 @@ int main(void) {
         }
     }
 
-    protocol_init(usb_cdc_write);
+    protocol_init(usb_cdc_write, board_reboot_to_bootloader);
 
     for (;;) {
         uint8_t buf[64];

@@ -34,6 +34,9 @@ func serveFake(conn net.Conn) {
 			// empty payload
 		case protocol.CmdGetInfo:
 			resp.Payload = []byte(`{"name":"fake-pm5","felica":true,"nfcb":true}`)
+		case protocol.CmdRebootBootloader:
+			// The real device acknowledges and then resets. The fake keeps the
+			// connection open so the host-side round trip can be tested.
 		default:
 			// Minimal status: 1 means unsupported.
 			resp.Payload = []byte{1}

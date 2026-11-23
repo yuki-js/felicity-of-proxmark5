@@ -5,8 +5,9 @@
 #include <stdint.h>
 
 typedef int (*pm5_write_fn)(const uint8_t *data, uint16_t len);
+typedef void (*pm5_reboot_fn)(void);
 
-void protocol_init(pm5_write_fn write_fn);
+void protocol_init(pm5_write_fn write_fn, pm5_reboot_fn reboot_fn);
 
 /* Feed bytes from USB CDC in any chunking. Complete frames are answered by
  * calling the write function passed to protocol_init(). */

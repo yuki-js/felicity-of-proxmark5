@@ -29,6 +29,7 @@ answered with `0x81`.
 | ---: | ---: | --- | --- |
 | `0x01` | `0x81` | `PING` | empty |
 | `0x02` | `0x82` | `GET_INFO` | response: JSON |
+| `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty |
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code; response: IDm |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
 
@@ -42,6 +43,11 @@ The first firmware implements only USB CDC, `PING`, and `GET_INFO`; it
 reports `false` for both RF capabilities until `FELICA_POLL` and
 `ISO14443B_REQB` are implemented. The in-memory fake device used by the host
 tests reports `true` so the host path can be tested independently.
+
+`REBOOT_BOOTLOADER` sends its response, then the firmware writes the PM5
+bootrom common area and resets the MCU. The USB CDC device re-enumerates, so
+the current transport is expected to close. The next connection can use the
+bootrom's OLD flashing protocol.
 
 `FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
 the host or firmware yet. They are the next milestones.

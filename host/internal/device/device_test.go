@@ -16,6 +16,16 @@ func TestPingFake(t *testing.T) {
 	}
 }
 
+func TestRebootBootloaderFake(t *testing.T) {
+	tconn := transport.NewFake()
+	defer tconn.Close()
+
+	d := New(tconn)
+	if err := d.RebootBootloader(); err != nil {
+		t.Fatalf("RebootBootloader: %v", err)
+	}
+}
+
 func TestGetInfoFake(t *testing.T) {
 	tconn := transport.NewFake()
 	defer tconn.Close()
