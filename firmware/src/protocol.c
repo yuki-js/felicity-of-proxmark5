@@ -127,17 +127,18 @@ static void handle_frame(uint8_t command, uint8_t sequence, const uint8_t *paylo
         case PM5_CMD_FPGA_SSC_TEST: {
             uint16_t captured = 0;
             uint16_t remaining = 0;
+            uint8_t mode = len > 0 ? payload[0] : 0;
             uint8_t sample[32];
-            uint8_t payload[4 + sizeof(sample)];
+            uint8_t out[4 + sizeof(sample)];
 
             memset(sample, 0xff, sizeof(sample));
             if (fpga_ssc_fn != 0) {
-                (void)fpga_ssc_fn(&captured, &remaining, sample, sizeof(sample));
+                (void)fpga_ssc_fn(mode, &captured, &remaining, sample, sizeof(sample));
             }
-            put_u16_le(&payload[0], captured);
-            put_u16_le(&payload[2], remaining);
-            memcpy(&payload[4], sample, sizeof(sample));
-            send_response(command, sequence, payload, sizeof(payload));
+            put_u16_le(&out[0], captured);
+            put_u16_le(&out[2], remaining);
+            memcpy(&out[4], sample, sizeof(sample));
+            send_response(command, sequence, out, sizeof(out));
             break;
         }
         default:

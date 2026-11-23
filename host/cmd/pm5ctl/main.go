@@ -13,13 +13,13 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|ssc-test|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|ssc-test [felica|sniff]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
 	args := flag.Args()
-	if len(args) != 1 {
+	if len(args) < 1 || len(args) > 2 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -54,11 +54,23 @@ func main() {
 			fail(fmt.Errorf("FPGA bitstream load failed"))
 		}
 	case "ssc-test":
-		ssc, err := d.FPGASSC()
+		mode := uint8(0)
+		if len(args) == 2 {
+			switch args[1] {
+			case "felica":
+				mode = 0
+			case "sniff":
+				mode = 1
+			default:
+				flag.Usage()
+				os.Exit(2)
+			}
+		}
+		ssc, err := d.FPGASSC(mode)
 		if err != nil {
 			fail(err)
 		}
-		fmt.Printf("captured=%d remaining=%d sample=% x\n", ssc.Captured, ssc.Remaining, ssc.Sample)
+		fmt.Printf("mode=%d captured=%d remaining=%d sample=% x\n", mode, ssc.Captured, ssc.Remaining, ssc.Sample)
 	case "reboot-bootloader":
 		if err := d.RebootBootloader(); err != nil {
 			fail(err)

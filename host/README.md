@@ -20,7 +20,8 @@ go run ./cmd/proxy -serial /dev/ttyACM0 -listen 127.0.0.1:4000
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 fpga-info
-go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test felica
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test sniff
 ```
 
 `reboot-bootloader` asks the running PM5 application to reset into the

@@ -41,7 +41,7 @@ func TestFPGASSCFake(t *testing.T) {
 	defer tconn.Close()
 
 	d := New(tconn)
-	ssc, err := d.FPGASSC()
+	ssc, err := d.FPGASSC(1)
 	if err != nil {
 		t.Fatalf("FPGASSC: %v", err)
 	}

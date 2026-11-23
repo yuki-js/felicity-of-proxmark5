@@ -33,7 +33,7 @@ answered with `0x81`.
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code; response: IDm |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | request: AFI; response: PUPI |
 | `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) |
-| `0x31` | `0xB1` | `FPGA_SSC_TEST` | response: captured u16, remaining u16, 32 sample bytes |
+| `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes |
 
 `GET_INFO` returns:
 
@@ -56,10 +56,14 @@ the Gowin IDCODE, USERCODE, and status register over JTAG. The first call
 can take about a second. A status of `0xffffffff` means the bitstream did
 not load.
 
-`FPGA_SSC_TEST` configures the FPGA for ISO18092 listening, turns the field
-on for a short window, and captures bytes from the SSC/DMA path. A
-`captured` value greater than zero means the FPGA is clocking the SSC link.
-The field is turned off before the response is sent.
+`FPGA_SSC_TEST` configures the FPGA for one of two HF modes and captures
+bytes from the SSC/DMA path:
+
+- mode 0: ISO18092/FeliCa reader/listen, 8-bit SSC
+- mode 1: HF sniff, 16-bit SSC
+
+A `captured` value greater than zero means the FPGA is clocking the SSC link.
+The FPGA mode is turned off before the response is sent.
 
 `FELICA_POLL` and `ISO14443B_REQB` are defined here but not implemented by
 the host or firmware yet. They are the next milestones.

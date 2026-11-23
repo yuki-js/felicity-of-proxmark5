@@ -12,6 +12,7 @@ static int tx_count;
 static int reboot_count;
 static int fpga_fail;
 static int ssc_fail;
+static uint8_t last_ssc_mode;
 static uint32_t fpga_idcode;
 static uint32_t fpga_usercode;
 static uint32_t fpga_status;
@@ -30,7 +31,9 @@ static int fake_fpga_info(uint32_t *idcode, uint32_t *usercode, uint32_t *status
     return 0;
 }
 
-static int fake_ssc(uint16_t *captured, uint16_t *remaining, uint8_t *sample, uint16_t sample_len) {
+static int fake_ssc(uint8_t mode, uint16_t *captured, uint16_t *remaining,
+                    uint8_t *sample, uint16_t sample_len) {
+    last_ssc_mode = mode;
     if (ssc_fail) {
         return -1;
     }
@@ -121,6 +124,7 @@ static void reset_capture(void) {
     reboot_count = 0;
     fpga_fail = 0;
     ssc_fail = 0;
+    last_ssc_mode = 0;
     fpga_idcode = 0;
     fpga_usercode = 0;
     fpga_status = 0;
@@ -266,12 +270,17 @@ static int test_fpga_info_failure(void) {
 static int test_fpga_ssc(void) {
     uint8_t frame[32];
     uint8_t want[36];
-    size_t n = make_frame(frame, 0x31, 14, NULL, 0);
+    uint8_t mode = 1;
+    size_t n = make_frame(frame, 0x31, 14, &mode, 1);
 
     reset_capture();
     protocol_feed(frame, n);
     if (tx_count != 1) {
         fprintf(stderr, "fpga_ssc: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    if (last_ssc_mode != 1) {
+        fprintf(stderr, "fpga_ssc: mode = %u, want 1\n", last_ssc_mode);
         return -1;
     }
     memset(want, 0, sizeof(want));
@@ -289,13 +298,18 @@ static int test_fpga_ssc(void) {
 static int test_fpga_ssc_failure(void) {
     uint8_t frame[32];
     uint8_t want[36];
-    size_t n = make_frame(frame, 0x31, 15, NULL, 0);
+    uint8_t mode = 0;
+    size_t n = make_frame(frame, 0x31, 15, &mode, 1);
 
     reset_capture();
     ssc_fail = 1;
     protocol_feed(frame, n);
     if (tx_count != 1) {
         fprintf(stderr, "fpga_ssc failure: tx_count = %d\n", tx_count);
+        return -1;
+    }
+    if (last_ssc_mode != 0) {
+        fprintf(stderr, "fpga_ssc failure: mode = %u, want 0\n", last_ssc_mode);
         return -1;
     }
     memset(want, 0xff, sizeof(want));

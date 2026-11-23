@@ -16,9 +16,10 @@ Verified on the real PM5:
 idcode=0x1100381b usercode=0x00004e9b status=0x0001f020
 ```
 
-`ssc-test` configures the FPGA for ISO18092 listening, turns the field on
-briefly, and captures bytes from SPI4/DMA. A non-zero `captured` count means
-the SSC link is running.
+`ssc-test felica` configures the FPGA for ISO18092 listening, turns the field
+on briefly, and captures bytes from SPI4/DMA. `ssc-test sniff` captures the
+HF sniffer stream instead. A non-zero `captured` count means the SSC link is
+running.
 
 ## Build
 

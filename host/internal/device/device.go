@@ -140,8 +140,8 @@ type FPGASSC struct {
 
 // FPGASSC asks the firmware to configure the FPGA for ISO18092 listening,
 // capture a short SSC window, and return the received bytes.
-func (d *Device) FPGASSC() (FPGASSC, error) {
-	resp, err := d.roundTrip(protocol.CmdFPGASSC, nil)
+func (d *Device) FPGASSC(mode uint8) (FPGASSC, error) {
+	resp, err := d.roundTrip(protocol.CmdFPGASSC, []byte{mode})
 	if err != nil {
 		return FPGASSC{}, err
 	}
