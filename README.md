@@ -22,9 +22,9 @@ reference/upstream-proxmark3  pinned upstream source for reference
 
 ## Current status
 
-The host side has `pm5ctl` and `pm5proxy`. `pm5ctl` supports the in-memory
-fake device and `tcp://`; `pm5proxy` bridges a serial port to TCP. The
-firmware is next.
+The host side has `pm5ctl`, `pm5flash`, and `pm5proxy`. `pm5ctl` supports the
+in-memory fake device and `tcp://`; `pm5flash` writes a raw image through the
+PM5 bootrom; `pm5proxy` bridges a serial port to TCP. The firmware is next.
 
 ```bash
 cd host
