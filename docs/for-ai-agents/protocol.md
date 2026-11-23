@@ -104,6 +104,7 @@ from the SSC/DMA path:
 - mode 3: send one FeliCa poll and return the raw SSC window
 - mode 4: send one FeliCa poll and return the envelope window around the
   largest change
+- mode 5: stream the probe envelope while the poll is transmitted
 
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
 For modes 3 and 4, `remaining` is the first non-zero offset or the envelope
@@ -117,10 +118,12 @@ no or invalid card response, and 2 for a local FPGA/setup error. `state`,
 `len`, `crc_ok`, and the first raw SSC bytes from the first non-zero sample
 are diagnostics.
 
-On the current PM5 session, `FPGA_INFO` and all SSC modes run, but no card
-response has been observed yet: the raw window after the poll is all zeros.
-Check the card position and the HF antenna connection before changing the
-parser or the FPGA sequence.
+On the current PM5 session, `FPGA_INFO` and all SSC modes run. Mode 5 shows
+a modulated envelope while the poll is transmitted, so the reader path is
+driving the field. Mode 3 returns 512 zero bytes after the poll, and mode 4
+shows a steady envelope with a spread of about 5, so the card is not
+answering. Check the card position and the HF antenna connection before
+changing the parser or the FPGA sequence.
 
 `ISO14443B_REQB` is defined here but not implemented yet.
 

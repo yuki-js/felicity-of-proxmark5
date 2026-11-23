@@ -11,6 +11,8 @@ enum {
     PM5_FPGA_SSC_POLL = 3,
     /* Diagnostic: send one FeliCa poll and return the probe envelope. */
     PM5_FPGA_SSC_POLL_PROBE = 4,
+    /* Diagnostic: stream the probe envelope while the poll is transmitted. */
+    PM5_FPGA_SSC_TX_PROBE = 5,
 };
 
 /* Configure the FPGA for the requested HF mode, capture a short SSC/DMA
@@ -30,5 +32,9 @@ int fpga_felica_capture(uint16_t system_code, uint8_t *buf, uint16_t max_len,
  * "demodulator not locking". */
 int fpga_felica_probe_capture(uint16_t system_code, uint8_t *buf, uint16_t max_len,
                               uint16_t *out_len);
+
+/* Stream the probe envelope while the polling request is transmitted. */
+int fpga_felica_tx_probe(uint16_t system_code, uint8_t *buf, uint16_t max_len,
+                         uint16_t *out_len);
 
 #endif

@@ -167,10 +167,12 @@ works with both the C and Rust images during the transition.
   and CRC failures. The stream is bit-reversed relative to the decoded frame
   because the FPGA emits the demodulated bits LSB first.
 - The FPGA/SSC path is tested on the target with `fpga-info`, `ssc-test`
-  (FeliCa, sniff, probe, poll, probe-poll), and `felica-poll`.
+  (FeliCa, sniff, probe, poll, probe-poll, tx-probe), and `felica-poll`.
 - `ssc-test poll` reports the raw SSC window. `ssc-test probe-poll` reports
-  the envelope window around the largest change, which distinguishes a card
-  that is not in the field from a demodulator that is not producing bits.
+  the envelope window around the largest change. `ssc-test tx-probe` reports
+  the envelope during the poll transmission. Together they distinguish "the
+  reader is not transmitting", "the card is not in the field", and "the
+  demodulator is not producing bits".
 
 ## Memory layout
 

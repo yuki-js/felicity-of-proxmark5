@@ -437,27 +437,111 @@ static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
     return 0;
 }
 
+static void drain_ssc_rx(uint8_t *buf, uint16_t max_len, uint16_t *captured) {
+    while ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0 && *captured < max_len) {
+        buf[(*captured)++] = (uint8_t)SSC_SPI->dt;
+    }
+}
+
+int fpga_felica_tx_probe(uint16_t system_code, uint8_t *buf, uint16_t max_len,
+                         uint16_t *out_len) {
+    uint8_t poll[10] = {0xb2, 0x4d, 0x06, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00};
+    uint16_t crc;
+    uint16_t captured = 0;
+
+    if (out_len != 0) {
+        *out_len = 0;
+    }
+    if (buf == 0 || max_len == 0) {
+        return -1;
+    }
+    if (fpga_load() != 0) {
+        return -1;
+    }
+
+    fpga_switch_init();
+    cmd_gpio_init();
+    cmd_spi_init();
+    ssc_init(1);
+
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
+                 FPGA_HF_ISO18092_FLAG_NOMOD);
+    board_delay_ms(100);
+    ssc_clock_start();
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
+                 FPGA_HF_ISO18092_FLAG_PROBE);
+
+    {
+        uint32_t target = (ssc_clock_get() & ~7u) + 8;
+        for (uint32_t i = 0; i < 1000000 && ssc_clock_get() < target; i++) {
+        }
+    }
+
+    poll[4] = (uint8_t)(system_code >> 8);
+    poll[5] = (uint8_t)system_code;
+    poll[6] = 0x00;
+    poll[7] = 0x00;
+    crc = crc16_xmodem(poll + 2, 6);
+    poll[8] = (uint8_t)(crc >> 8);
+    poll[9] = (uint8_t)(crc & 0xff);
+
+    for (int i = 0; i < 6; i++) {
+        if (ssc_tx_byte(0x00) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+        drain_ssc_rx(buf, max_len, &captured);
+    }
+    for (int i = 0; i < (int)sizeof(poll); i++) {
+        if (ssc_tx_byte(poll[i]) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+        drain_ssc_rx(buf, max_len, &captured);
+    }
+    for (int i = 0; i < 2; i++) {
+        if (ssc_tx_byte(0x00) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+        drain_ssc_rx(buf, max_len, &captured);
+    }
+
+    for (uint32_t i = 0; i < 100000 && captured < max_len; i++) {
+        drain_ssc_rx(buf, max_len, &captured);
+    }
+
+    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+    if (out_len != 0) {
+        *out_len = captured;
+    }
+    return 0;
+}
+
 static uint16_t max_change_offset(const uint8_t *buf, uint16_t len) {
     uint32_t sum = 0;
     uint8_t average;
     uint16_t best = 0;
     int best_delta = -1;
 
-    if (len == 0) {
+    if (len <= 16) {
         return 0;
     }
-    for (uint16_t i = 0; i < len; i++) {
+    for (uint16_t i = 16; i < len; i++) {
         sum += buf[i];
     }
-    average = (uint8_t)(sum / len);
-    for (uint16_t i = 0; i < len; i++) {
+    average = (uint8_t)(sum / (len - 16));
+    best = 16;
+    for (uint16_t i = 16; i < len; i++) {
         int delta = buf[i] > average ? buf[i] - average : average - buf[i];
         if (delta > best_delta) {
             best_delta = delta;
             best = i;
         }
     }
-    return best > 8 ? (uint16_t)(best - 8) : 0;
+    return best > 24 ? (uint16_t)(best - 8) : 16;
 }
 
 int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
@@ -482,6 +566,23 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
                 n = sample_len;
             }
             memcpy(sample, raw + offset, n);
+        }
+        return 0;
+    }
+
+    if (mode == PM5_FPGA_SSC_TX_PROBE) {
+        uint8_t raw[512];
+        uint16_t len = 0;
+
+        if (fpga_felica_tx_probe(0xffff, raw, sizeof(raw), &len) != 0) {
+            return -1;
+        }
+        *captured = len;
+        *remaining = 0;
+        memset(sample, 0, sample_len);
+        if (len > 0 && sample_len > 0) {
+            uint16_t n = len > sample_len ? sample_len : len;
+            memcpy(sample, raw, n);
         }
         return 0;
     }

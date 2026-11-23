@@ -45,7 +45,8 @@ The Rust firmware now:
 - Answers `PING`, TLV `GET_INFO`, and `REBOOT_BOOTLOADER`.
 - Loads the 221 KB PM5 FPGA bitstream over Gowin JTAG.
 - Answers `FPGA_INFO` with the Gowin IDCODE, USERCODE, and status.
-- Runs `FPGA_SSC_TEST` in FeliCa, sniff, probe, poll, and probe-poll modes.
+- Runs `FPGA_SSC_TEST` in FeliCa, sniff, probe, poll, probe-poll, and tx-probe
+  modes.
 - Implements `FELICA_POLL`: it sends the 212 kbps polling request, captures
   the raw SSC window, and parses it in Rust with the `pm5-felica` state
   machine.
@@ -53,10 +54,12 @@ The Rust firmware now:
   `pm5-firmware` is the final image that names the application.
 
 The FeliCa parser passes the captured Tsukuba card tests. On the current PM5
-session, the FPGA and SSC paths run, but `FELICA_POLL` has not seen a card
-response yet. The raw window after the poll is all zeros. Check the card
-position and the HF antenna connection before changing the parser or the
-FPGA sequence.
+session, the FPGA and SSC paths run. `ssc-test tx-probe` shows a modulated
+envelope while the poll is transmitted, so the reader drives the field.
+`ssc-test poll` returns 512 zero bytes after the poll, and
+`ssc-test probe-poll` shows a steady envelope with a spread of about 5, so the
+card is not answering. Check the card position and the HF antenna connection
+before changing the parser or the FPGA sequence.
 
 The C firmware in `reference/oldfirmware/` is a read-only reference. The Rust
 tests do not build or run it. Do not rebuild it.
@@ -83,6 +86,7 @@ go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 fpga-info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test probe
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test tx-probe
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 felica-poll
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
 ```

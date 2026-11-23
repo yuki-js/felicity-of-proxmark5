@@ -93,21 +93,27 @@ pm5ctl ssc-test felica
 pm5ctl ssc-test probe
 pm5ctl ssc-test poll
 pm5ctl ssc-test probe-poll
+pm5ctl ssc-test tx-probe
 pm5ctl felica-poll
 ```
 
 `ssc-test poll` sends one FeliCa poll and returns the raw SSC window.
 `ssc-test probe-poll` sends one poll and returns the envelope window around
-the largest change. These distinguish "no card in the field" from "the
-demodulator or SSC path is not producing bits".
+the largest change. `ssc-test tx-probe` streams the envelope while the poll
+is transmitted. These distinguish "no card in the field" from "the reader is
+not transmitting" and from "the demodulator or SSC path is not producing
+bits".
 
 ## Status
 
 The host and firmware paths are implemented and the FeliCa parser passes the
 captured-card tests. On the current PM5 session, `FPGA_INFO` and all SSC test
-modes run, but `FELICA_POLL` has not seen a card response yet. The raw SSC
-window is all zeros after the poll. Check the card position and the HF antenna
-connection before changing the parser or the FPGA sequence.
+modes run. `ssc-test tx-probe` shows a modulated envelope while the poll is
+transmitted, so the reader path is driving the field. `ssc-test poll` returns
+512 zero bytes after the poll, and `ssc-test probe-poll` shows a steady
+envelope with a spread of about 5, so the card is not answering. Check the
+card position and the HF antenna connection before changing the parser or the
+FPGA sequence.
 
 ## Next
 
