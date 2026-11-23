@@ -55,9 +55,10 @@ make test
 make build
 ```
 
-`make build` produces `firmware/build/firmware.bin`. The Rust image does not
-implement USB yet, so do not flash it over the working C image unless you are
-testing the BSP.
+`make build` produces `firmware/build/smoke.bin`. The Rust image does not
+implement USB yet; it contains only the vector table and a `wfi` loop. It is a
+link smoke test, not a flashable firmware. Do not flash it over the working C
+image.
 
 Once a firmware is flashed and the proxy is running:
 

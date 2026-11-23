@@ -25,18 +25,16 @@ is no automatic protocol detection.
 ```sh
 rustup target add thumbv7em-none-eabi
 make test          # host tests for pm5-core
-make build         # ELF for thumbv7em-none-eabi and build/firmware.bin
+make build         # ELF for thumbv7em-none-eabi and build/smoke.bin
 ```
 
 The target is `thumbv7em-none-eabi` (soft float) to match the C toolchain
 used by `reference/oldfirmware/`. The image is linked at `0x08004000` because the
 PM5 bootrom occupies the first 16 KiB of flash.
 
-Flashing uses the same bootrom path as before:
-
-```sh
-host/cmd/pm5flash -port tcp://127.0.0.1:4000 -image firmware/build/firmware.bin
-```
+The current `make build` output is `build/smoke.bin`. It is not a flashable
+firmware: it contains the vector table and a `wfi` loop only. The real image
+will use the same bootrom path once the BSP and USB are wired.
 
 ## Status
 
