@@ -1,18 +1,20 @@
 # PM5 Rust firmware
 
 PM5-only firmware for FeliCa, ISO14443A, and ISO14443B (ABF). This
-directory is the Rust implementation. The previous C firmware is kept in
-`reference/oldfirmware/` as a read-only reference. Do not build or run it.
+directory is the Rust implementation. The first milestone is parity with
+the C firmware's FeliCa and host-command behavior; ABF comes after that.
+The previous C firmware is kept in `reference/oldfirmware/` as a read-only
+reference. Do not build or run it.
 
 ## Layout
 
 - `core/` is `pm5-core`: `no_std`, `#![forbid(unsafe_code)]`, and free of
   hardware access. It contains the FeliCa parser and polling session, the
-  host protocol codec and dispatcher, the ISO 7816-4 APDU codec, and the
-  RF traits that the BSP will implement.
+  host protocol codec and dispatcher, and the RF traits that the BSP will
+  implement.
 - `app/` is `pm5-firmware`: the binary. It currently contains only the
-  `cortex-m-rt` entry point and a `wfi` loop. The BSP, USB CDC, and FPGA
-  loader are the next step.
+  `cortex-m-rt` entry point and a `wfi` loop. The BSP and USB CDC are the
+  next step.
 - `tools/check_image.py` validates the raw image before flashing.
 
 The layer boundary is described in `docs/for-ai-agents/architecture.md`. In
@@ -43,9 +45,9 @@ will use the same bootrom path once the BSP and USB are wired.
 - The host protocol frame codec, commands, `PING`, `GET_INFO`,
   `REBOOT_BOOTLOADER`, `FELICA_POLL`, `FPGA_INFO`, and `FPGA_SSC_TEST`
   dispatch are ported and tested with fake handlers.
-- ISO 7816-4 short APDU encoding and decoding are implemented and tested.
-- ISO14443A and ISO14443B modules are placeholders. The BSP, USB CDC, and
-  FPGA loader are not ported yet.
+- The BSP, USB CDC, FPGA loader, and the FeliCa hardware sequence are not
+  ported yet. The first milestone is parity with the C firmware; ISO14443A/B
+  and APDU come after that.
 
 ## Migration notes
 

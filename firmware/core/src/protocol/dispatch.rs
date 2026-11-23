@@ -39,7 +39,7 @@ pub enum Dispatch {
 }
 
 /// Capability JSON returned by `GET_INFO`.
-pub const GET_INFO: &[u8] = br#"{"name":"pm5-abf","felica":false,"nfca":false,"nfcb":false}"#;
+pub const GET_INFO: &[u8] = br#"{"name":"pm5-felica-nfcb","felica":false,"nfcb":false}"#;
 
 /// Dispatches one request frame.
 pub fn dispatch(request: &Frame, handlers: &mut impl Handlers) -> Dispatch {
@@ -87,7 +87,7 @@ pub fn dispatch(request: &Frame, handlers: &mut impl Handlers) -> Dispatch {
                     .expect("ssc response always fits"),
             )
         }
-        Command::Iso14443aReqA | Command::Iso14443bReqB => Dispatch::Ignore,
+        Command::Iso14443bReqB => Dispatch::Ignore,
     }
 }
 

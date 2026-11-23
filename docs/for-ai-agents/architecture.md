@@ -17,6 +17,8 @@ The project owner has decided:
 - The C firmware in `reference/oldfirmware/` is a read-only reference. It is not
   built or run by the firmware or the tests.
 - Tests come before porting: host tests with captured real-card data.
+- The first milestone is parity with the C firmware's FeliCa and existing
+  host commands. ISO14443A/B and APDU come after parity.
 
 The current implementation also makes these proposals. They are not owner
 decisions yet; confirm them before treating them as fixed:
@@ -29,7 +31,9 @@ decisions yet; confirm them before treating them as fixed:
 
 ## Scope
 
-The firmware targets the PM5 (AT32F435) only. The protocols are:
+The firmware targets the PM5 (AT32F435) only. The first milestone is parity
+with the C firmware's FeliCa and existing host commands; ISO14443A/B and APDU
+come after parity. The eventual protocol set is:
 
 - FeliCa at 212 kbps.
 - ISO14443A at 106 kbps.
@@ -92,7 +96,6 @@ shape for that move.
 ## Module and file boundaries
 
 - `core/src/rf.rs`: hardware traits. One responsibility.
-- `core/src/iso7816.rs`: short APDU encoding and decoding. Pure bytes.
 - `core/src/felica/`:
   - `crc.rs`: CRC-16/XMODEM only.
   - `frame.rs`: the FeliCa parser only.
@@ -104,9 +107,10 @@ shape for that move.
   - `payload.rs`: fixed payload layouts for each command.
   - `dispatch.rs`: routing and the `Handlers` trait.
   - `mod.rs`: re-exports.
-- `core/src/iso14443a.rs` and `iso14443b.rs`: reserved modules. They stay
-  single files until the implementation is large enough to split by frame,
-  command, and session. Do not create empty submodules in advance.
+
+Do not add ISO14443A/B or APDU modules before parity. When they are added,
+give each protocol its own frame, command, and session files; do not create
+empty modules in advance.
 
 The rule for splitting a file is a change in responsibility or a change in
 the reason to modify it. Line count alone is not a reason. A module that
@@ -167,7 +171,7 @@ checks the stack pointer, the reset vector, and the size before flashing.
 ## Migration order
 
 1. Port the pure logic to `pm5-core` and test it on the host. Done for
-   FeliCa, the host protocol, and ISO 7816-4 APDUs.
+   FeliCa and the host protocol.
 2. Build a minimal `cortex-m-rt` image at `0x08004000`. Done.
 3. Implement the BSP: clock/PLL, power latch, GPIO, SPI3, SPI4/SSC, DMA,
    TMR2, FPGA load, Gowin JTAG. Keep the core unchanged.

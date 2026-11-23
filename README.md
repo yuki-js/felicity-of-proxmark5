@@ -34,11 +34,11 @@ The Rust side now has the hardware-independent core:
 - FeliCa parser, CRC-16/XMODEM, polling session, and false-sync/CRC recovery
   policy.
 - Host protocol frame codec, command dispatch, and payload layouts.
-- ISO 7816-4 short APDU encoding and decoding.
 
-The Rust core is tested on the host. The Rust binary currently builds a
-minimal `cortex-m-rt` image at `0x08004000`; the BSP, USB CDC, and FPGA loader
-are the next steps.
+The first milestone is parity with the C firmware: USB CDC, `PING`,
+`GET_INFO`, `FPGA_INFO`, the SSC test, and `FELICA_POLL`. The Rust binary
+currently builds a minimal `cortex-m-rt` image at `0x08004000`; the BSP, USB
+CDC, and FPGA loader are the next steps.
 
 The C firmware in `reference/oldfirmware/` is a read-only reference. The PM5 currently
 runs the C image; the Rust tests do not build or run it. Do not rebuild it.

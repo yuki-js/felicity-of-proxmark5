@@ -14,8 +14,6 @@ pub enum Command {
     FelicaPoll = 0x10,
     /// ISO14443B REQB. Reserved; not implemented yet.
     Iso14443bReqB = 0x20,
-    /// ISO14443A REQA. Reserved; not implemented yet.
-    Iso14443aReqA = 0x21,
     /// Reads the Gowin IDCODE, USERCODE, and status.
     FpgaInfo = 0x30,
     /// Captures one SSC test buffer.
@@ -36,7 +34,6 @@ impl Command {
             0x0f => Self::RebootBootloader,
             0x10 => Self::FelicaPoll,
             0x20 => Self::Iso14443bReqB,
-            0x21 => Self::Iso14443aReqA,
             0x30 => Self::FpgaInfo,
             0x31 => Self::FpgaSscTest,
             _ => return None,

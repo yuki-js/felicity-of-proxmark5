@@ -26,6 +26,8 @@
   known-failure section in `docs/for-ai-agents/dejima-access.md` before
   changing anything.
 - Keep the project PM5-only and PM3-free.
+- Reach parity with `reference/oldfirmware/` for FeliCa and the existing host
+  commands before adding ISO14443A/B or APDU.
 - Read `docs/for-ai-agents/architecture.md` before changing the Rust firmware layout.
 - Keep `pm5-core` `no_std` and free of `unsafe` code.
 - Add new firmware work only in `firmware/`.
