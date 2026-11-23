@@ -44,7 +44,8 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		fmt.Printf("name=%s felica=%t nfcb=%t\n", info.Name, info.Felica, info.NFCB)
+		fmt.Printf("name=%s build=%s version=0x%08x felica=%t nfcb=%t commands=%v protocols=%v\n",
+			info.Name, info.Build, info.Version, info.Felica, info.NFCB, info.Commands, info.Protocols)
 	case "fpga-info":
 		info, err := d.FPGAInfo()
 		if err != nil {

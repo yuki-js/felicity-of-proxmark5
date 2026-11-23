@@ -17,6 +17,24 @@ pub trait Clock {
     fn delay_ms(&mut self, ms: u32);
 }
 
+/// USB CDC byte pipe.
+pub trait Usb {
+    /// Non-blocking read. Returns the number of bytes copied.
+    fn read(&mut self, buf: &mut [u8]) -> usize;
+
+    /// Writes a frame to the host. Returns false on failure.
+    fn write(&mut self, data: &[u8]) -> bool;
+
+    /// Returns true when the host has configured the CDC interface.
+    fn connected(&mut self) -> bool;
+}
+
+/// Board button.
+pub trait Button {
+    /// Returns true while the button is pressed.
+    fn pressed(&mut self) -> bool;
+}
+
 /// Reset into the PM5 bootrom.
 pub trait Reboot {
     /// Requests the bootrom flash mode and resets. Does not return.

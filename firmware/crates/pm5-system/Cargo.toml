@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 at32-spl-sys = { workspace = true }
+at32-usb-sys = { workspace = true }
 pm5-hal = { workspace = true }

@@ -2,7 +2,6 @@
 package device
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -196,9 +195,13 @@ func (d *Device) FPGASSC(mode uint8) (FPGASSC, error) {
 
 // Info describes the running firmware.
 type Info struct {
-	Name   string `json:"name"`
-	Felica bool   `json:"felica"`
-	NFCB   bool   `json:"nfcb"`
+	Name      string `json:"name"`
+	Felica    bool   `json:"felica"`
+	NFCB      bool   `json:"nfcb"`
+	Build     string `json:"-"`
+	Version   uint32 `json:"-"`
+	Protocols []byte `json:"-"`
+	Commands  []byte `json:"-"`
 }
 
 // GetInfo asks the firmware what it supports.
@@ -207,10 +210,5 @@ func (d *Device) GetInfo() (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-
-	var info Info
-	if err := json.Unmarshal(resp.Payload, &info); err != nil {
-		return Info{}, fmt.Errorf("info: %w", err)
-	}
-	return info, nil
+	return parseInfo(resp.Payload)
 }

@@ -1,0 +1,8 @@
+[package]
+name = "pm5-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Host <-> felicity-pm5 frame protocol and TLV info"
+
+[dependencies]

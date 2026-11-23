@@ -10,6 +10,9 @@ void board_init(void);
 /* LED A is active low. */
 void board_led_a(int on);
 
+/* Returns non-zero while the board button is pressed. */
+int board_button_pressed(void);
+
 /* Ask the PM5 bootrom to enter flash mode on the next boot. Does not return. */
 void board_reboot_to_bootloader(void);
 

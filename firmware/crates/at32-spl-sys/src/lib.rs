@@ -15,6 +15,9 @@ unsafe extern "C" {
     /// Busy-wait delay in milliseconds.
     pub fn board_delay_ms(ms: u32);
 
+    /// Returns non-zero while the board button is pressed.
+    pub fn board_button_pressed() -> i32;
+
     /// Reset into the PM5 bootrom flash mode. Does not return.
     pub fn board_reboot_to_bootloader() -> !;
 }

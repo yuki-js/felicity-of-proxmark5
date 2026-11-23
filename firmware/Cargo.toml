@@ -2,7 +2,9 @@
 resolver = "2"
 members = [
     "crates/at32-spl-sys",
+    "crates/at32-usb-sys",
     "crates/pm5-hal",
+    "crates/pm5-protocol",
     "crates/pm5-system",
     "crates/pm5-app",
 ]
@@ -14,7 +16,9 @@ license = "GPL-3.0-only"
 
 [workspace.dependencies]
 at32-spl-sys = { path = "crates/at32-spl-sys" }
+at32-usb-sys = { path = "crates/at32-usb-sys" }
 pm5-hal = { path = "crates/pm5-hal" }
+pm5-protocol = { path = "crates/pm5-protocol" }
 pm5-system = { path = "crates/pm5-system" }
 
 [profile.release]
