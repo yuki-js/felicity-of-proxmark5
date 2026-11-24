@@ -35,8 +35,17 @@ user or container that runs it.
 # Emulate a FeliCa Standard card until interrupted
 ./target/release/rcs380 emulate
 
+# Answer repeated FeliCa polls only, until interrupted
+./target/release/rcs380 poll-target
+
 # Send one raw FeliCa packet and print the raw response
 ./target/release/rcs380 raw 0D020123456789abcdef010b00
+
+# Send several raw packets over one Port-100 session
+./target/release/rcs380 raw-batch 0D020123456789abcdef010b00 0A040123456789abcdef
+
+# Check the PM5 FeliCa target profile in one Port-100 session
+./target/release/rcs380 selftest
 
 # Poll, then request the profile key versions for services 000B and 0009
 ./target/release/rcs380 request-service
@@ -47,10 +56,24 @@ user or container that runs it.
 
 `carrier` is useful for checking whether the PM5 sniff path sees the RC-S380
 field at all. `poll` emits real 212F/424F poll frames and prints the IDm/PMm
-for each card response. `emulate` waits for a PM5 reader to poll it.
-`request-service` and `read` use the `felica` crate's high-level command path,
-so they poll and activate the card first; they target the PM5 profile service
-codes `0x000B` and `0x0009`.
+for each card response. `emulate` waits for a PM5 reader to poll it and then
+serves Request Service and Read command sequences. `poll-target` emulates the
+same IDm/PMm but uses a 50 ms window and returns to listening after each
+polling response, so it spends most of its time listening instead of waiting
+for a follow-up; use it for `pm5ctl felica-poll`. Use `emulate` for command
+sequences. `request-service` and `read` use the
+`felica` crate's high-level command path, so they poll and activate the card
+first; they target the PM5 profile service codes `0x000B` and `0x0009`.
+
+## Polling-only target
+
+`poll-target` calls `listen_type_f` with a 50 ms window, answers SENSF_REQ with
+IDm `0123456789abcdef` and PMm `0001ffffffffffff`, and immediately returns to
+the listen loop. It never calls `send_response_receive_command`, so a follow-up
+command is ignored and listening resumes. `emulate` keeps a 1-second window
+because it must stay on the link for Request Service and Read; that wait is why
+a poll-only reader was answered only 8/20 to 11/20 times. Use `poll-target` for
+`pm5ctl felica-poll` and `emulate` for readers that poll and then send commands.
 
 ## Raw command
 
@@ -65,6 +88,11 @@ packet in the same form: length byte, response code, and response data.
 212F and a 1-second exchange timeout. The PM5 target emulator accepts the
 addressed commands directly. For a real card, use `poll` to read its IDm and
 put that IDm in the raw packet.
+
+`raw-batch <hex> [<hex> ...]` opens the Port-100 once and sends each argument
+as one packet in order, printing the request and response for each. Each
+argument is one complete length-prefixed packet without the `B2 4D` sync and
+CRC, as in `raw`.
 
 ### Request Service
 
@@ -124,9 +152,77 @@ Expected response packet:
 
 The last `00` is Mode0.
 
+## Selftest
+
+`selftest` opens the Port-100 once and sends these packets in order:
+
+```text
+0D020123456789abcdef010b00          Request Service for service 0x000B
+0A040123456789abcdef                Request Response
+10060123456789abcdef010900018000    Read Without Encryption, block 0 of 0x0009
+```
+
+For each packet it prints one compact line with the request, the raw response,
+and the decoded fields. It then prints `PASS: 3/3 packets matched the PM5
+FeliCa target profile` or `FAIL: n/3 packets mismatched` and exits nonzero on
+a failure.
+
+The validator rejects a response that is missing, has the wrong total length,
+a length byte that does not match the total, the wrong response code, or a
+foreign IDm. It also rejects a wrong Request Service node count or key version,
+a Request Response mode other than `0x00`, and a Read Without Encryption status
+flag, block count, or block data other than `00`, `00`, `01`, and `a0`..`af`.
+
+`selftest` only sends initiator packets. It does not put the PM5 into target
+mode, so run `pm5ctl felica-emulate` on the PM5 at the same time.
+
+Expected field values:
+
+```text
+Request Service:          code=0x03 idm=0123456789abcdef nodes=1 key_version=0x0001
+Request Response:         code=0x05 idm=0123456789abcdef mode=0x00
+Read Without Encryption:  code=0x07 idm=0123456789abcdef status=00/00 blocks=1 data=a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+```
+
 ## RC-S380 on dejima
 
 The reader is a USB device. When it is attached to the dejima pod, copy the
 binary with `scp` and start it over `ssh` as described in
 `docs/for-ai-agents/dejima-access.md`. Give the process access to
 `/dev/bus/usb`. Do not use `kubectl exec` or `kubectl cp` for the RC-S380.
+
+Exact deployment and selftest commands:
+
+```bash
+cd tools/rcs380
+cargo build --release
+cp target/release/rcs380 /tmp/opencode/rcs380
+scp -P 22 /tmp/opencode/rcs380 \
+  user@dejima.aok.svc.cluster.local:/tmp/rcs380
+```
+
+Terminal 1 on devpod keeps the PM5 target mode running while terminal 2 runs
+the selftest over SSH:
+
+```bash
+# Terminal 1, devpod
+pm5ctl -port tcp://127.0.0.1:4000 felica-emulate 5
+```
+
+```bash
+# Terminal 2, devpod
+ssh -p 22 user@dejima.aok.svc.cluster.local \
+  'chmod +x /tmp/rcs380; /tmp/rcs380 selftest'
+```
+
+For a poll-only PM5 (`felica-poll`), run `poll-target` in the background and
+read its log. `emulate` is for a reader that sends command sequences after
+Polling.
+
+```bash
+ssh -p 22 user@dejima.aok.svc.cluster.local \
+  'chmod +x /tmp/rcs380; nohup /tmp/rcs380 poll-target >/tmp/rcs380.log 2>&1 < /dev/null &'
+pm5ctl -port tcp://127.0.0.1:4000 felica-poll
+ssh -p 22 user@dejima.aok.svc.cluster.local 'tail -20 /tmp/rcs380.log'
+ssh -p 22 user@dejima.aok.svc.cluster.local 'pkill -f /tmp/rcs380'
+```
