@@ -2,14 +2,15 @@
 //! PM5 FPGA bitstream load, Gowin JTAG, and generic HF transport.
 //!
 //! The bitstream is embedded in the application image. The Gowin JTAG
-//! bit-banger and the SSC/SPI/DMA primitives remain vendor C; the load
-//! sequence, HF field policy, and protocol framing are Rust.
+//! bit-banger and the SSC command/DMA primitives remain vendor C; the load
+//! sequence, SPI setup, HF field policy, and protocol framing are Rust.
 
 use at32_spl_sys::{
     GPIO_A, GPIO_B, GPIO_C, GPIO_D, GPIO_PULL_DOWN, GPIO_PULL_NONE, GPIO_PULL_UP,
-    crm_clkout_div_set, crm_clock_out1_set, spl_gpio_clock_enable, spl_gpio_input_init,
-    spl_gpio_mux, spl_gpio_mux_init, spl_gpio_output_init, spl_gpio_set,
+    crm_clkout_div_set, crm_clock_out1_set, crm_periph_clock_enable, spl_gpio_clock_enable,
+    spl_gpio_input_init, spl_gpio_mux, spl_gpio_mux_init, spl_gpio_output_init, spl_gpio_set,
 };
+use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 /// PM5 FPGA bitstream (Gowin GW1NR-9, from the pinned upstream resource).
@@ -208,6 +209,108 @@ pub extern "C" fn board_fpga_pins_init() {
 
         spl_gpio_set(GPIO_A, CMD_CS);
         spl_gpio_output_init(GPIO_A, CMD_CS, 0, GPIO_PULL_NONE);
+    }
+}
+
+/// Layout of `spi_init_type` from `at32f435_437_spi.h`, in field order.
+///
+/// arm-none-eabi-gcc uses short enums, so every field of the vendor struct is
+/// one byte and the whole struct is 8 bytes, not eight 32-bit enums.
+#[repr(C)]
+struct SpiInitType {
+    transmission_mode: u8,
+    master_slave_mode: u8,
+    mclk_freq_division: u8,
+    first_bit_transmission: u8,
+    frame_bit_num: u8,
+    clock_polarity: u8,
+    clock_phase: u8,
+    cs_mode_selection: u8,
+}
+
+const _: () = assert!(core::mem::size_of::<SpiInitType>() == 8);
+const _: () = assert!(core::mem::align_of::<SpiInitType>() == 1);
+
+unsafe extern "C" {
+    fn spi_i2s_reset(spi: *mut c_void);
+    fn spi_init(spi: *mut c_void, init: *mut SpiInitType);
+    fn spi_ti_mode_enable(spi: *mut c_void, state: u32);
+    fn spi_i2s_dma_receiver_enable(spi: *mut c_void, state: u32);
+    fn spi_enable(spi: *mut c_void, state: u32);
+}
+
+/// Configures the SPI3 command master and the SPI4 SSC slave.
+///
+/// `width` is the SSC word width in bytes: 2 selects 16-bit frames, anything
+/// else selects 8-bit frames. The C shim calls this after
+/// [`board_fpga_pins_init`].
+#[unsafe(no_mangle)]
+pub extern "C" fn board_fpga_spi_init(width: u8) {
+    /* SPI3_BASE = APB1PERIPH_BASE + 0x3C00 and SPI4_BASE = APB2PERIPH_BASE +
+     * 0x3400 in at32f435_437.h. The CRM values are MAKE_VALUE(offset, bit)
+     * in at32f435_437_crm.h: SPI3 = MAKE_VALUE(0x40, 15), SPI4 =
+     * MAKE_VALUE(0x44, 13). */
+    const SPI3_BASE: usize = 0x4000_3C00;
+    const SPI4_BASE: usize = 0x4001_3400;
+    const CRM_SPI3_PERIPH_CLOCK: u32 = 0x0040_000F;
+    const CRM_SPI4_PERIPH_CLOCK: u32 = 0x0044_000D;
+
+    /* spi_*_type values from at32f435_437_spi.h. The vendor enum fields are
+     * one byte each on this target. */
+    const SPI_TRANSMIT_FULL_DUPLEX: u8 = 0x00;
+    const SPI_MODE_SLAVE: u8 = 0x00;
+    const SPI_MODE_MASTER: u8 = 0x01;
+    const SPI_MCLK_DIV_4: u8 = 0x01;
+    const SPI_MCLK_DIV_8: u8 = 0x02;
+    const SPI_FIRST_BIT_MSB: u8 = 0x00;
+    const SPI_FIRST_BIT_LSB: u8 = 0x01;
+    const SPI_FRAME_8BIT: u8 = 0x00;
+    const SPI_FRAME_16BIT: u8 = 0x01;
+    const SPI_CLOCK_POLARITY_LOW: u8 = 0x00;
+    const SPI_CLOCK_PHASE_1EDGE: u8 = 0x00;
+    const SPI_CS_SOFTWARE_MODE: u8 = 0x01;
+    const SPL_TRUE: u32 = 1;
+
+    unsafe {
+        /* Command SPI: SPI3 master, full duplex, MCLK / 4, MSB first, 16-bit
+         * words, software CS. The C shim drives CS itself. */
+        crm_periph_clock_enable(CRM_SPI3_PERIPH_CLOCK, SPL_TRUE);
+        let mut command = SpiInitType {
+            transmission_mode: SPI_TRANSMIT_FULL_DUPLEX,
+            master_slave_mode: SPI_MODE_MASTER,
+            mclk_freq_division: SPI_MCLK_DIV_4,
+            first_bit_transmission: SPI_FIRST_BIT_MSB,
+            frame_bit_num: SPI_FRAME_16BIT,
+            clock_polarity: SPI_CLOCK_POLARITY_LOW,
+            clock_phase: SPI_CLOCK_PHASE_1EDGE,
+            cs_mode_selection: SPI_CS_SOFTWARE_MODE,
+        };
+        spi_init(SPI3_BASE as *mut c_void, &mut command);
+        spi_enable(SPI3_BASE as *mut c_void, SPL_TRUE);
+
+        /* SSC: SPI4 slave, full duplex, MCLK / 8, 16-bit samples in sniffer
+         * mode and 8-bit samples otherwise, TI mode, DMA receiver. FeliCa and
+         * the sniffer both deliver LSB-first samples. */
+        crm_periph_clock_enable(CRM_SPI4_PERIPH_CLOCK, SPL_TRUE);
+        let mut ssc = SpiInitType {
+            transmission_mode: SPI_TRANSMIT_FULL_DUPLEX,
+            master_slave_mode: SPI_MODE_SLAVE,
+            mclk_freq_division: SPI_MCLK_DIV_8,
+            first_bit_transmission: SPI_FIRST_BIT_LSB,
+            frame_bit_num: if width == 2 {
+                SPI_FRAME_16BIT
+            } else {
+                SPI_FRAME_8BIT
+            },
+            clock_polarity: SPI_CLOCK_POLARITY_LOW,
+            clock_phase: SPI_CLOCK_PHASE_1EDGE,
+            cs_mode_selection: SPI_CS_SOFTWARE_MODE,
+        };
+        spi_i2s_reset(SPI4_BASE as *mut c_void);
+        spi_init(SPI4_BASE as *mut c_void, &mut ssc);
+        spi_ti_mode_enable(SPI4_BASE as *mut c_void, SPL_TRUE);
+        spi_i2s_dma_receiver_enable(SPI4_BASE as *mut c_void, SPL_TRUE);
+        spi_enable(SPI4_BASE as *mut c_void, SPL_TRUE);
     }
 }
 

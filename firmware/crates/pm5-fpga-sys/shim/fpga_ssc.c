@@ -12,13 +12,14 @@
 #include "at32f435_437_spi.h"
 #include "at32f435_437_tmr.h"
 
-/* FPGA switch, SSC pins, and command SPI pins. Implemented in Rust. */
+/* FPGA switch, SSC pins, SPI3 command master, and SPI4 SSC slave setup.
+ * Implemented in Rust. */
 void board_fpga_pins_init(void);
+void board_fpga_spi_init(uint8_t width);
 
 /* SSC: SPI4 in TI slave mode, clocked by the FPGA.
  * Command: SPI3 master, 16-bit command/data words. */
 #define SSC_SPI             SPI4
-#define SSC_SPI_CLOCK       CRM_SPI4_PERIPH_CLOCK
 #define SSC_DMA             DMA1
 #define SSC_DMA_CHANNEL     DMA1_CHANNEL1
 #define SSC_DMA_MUX         DMA1MUX_CHANNEL1
@@ -27,7 +28,6 @@ void board_fpga_pins_init(void);
 #define SSC_DMA_DONE_FLAG   DMA1_FDT1_FLAG
 
 #define CMD_SPI             SPI3
-#define CMD_SPI_CLOCK       CRM_SPI3_PERIPH_CLOCK
 
 #define FPGA_CMD_SET_CONFREG        (1u << 12)
 #define FPGA_CMD_SET_PWR_PWM_LOW_COUNT (4u << 12)
@@ -51,46 +51,6 @@ static uint16_t ssc_dma_total_units;
 /* Cached PM5 BOOST PWM low-count (12 bits). The Rust system owns the policy
  * default and runtime calibration; 0x800 is the FPGA reset value. */
 static uint16_t hf_pwm_duty = 0x800;
-
-static void ssc_init(uint8_t width) {
-    spi_init_type init;
-
-    crm_periph_clock_enable(SSC_SPI_CLOCK, TRUE);
-
-    spi_default_para_init(&init);
-    init.transmission_mode = SPI_TRANSMIT_FULL_DUPLEX;
-    init.master_slave_mode = SPI_MODE_SLAVE;
-    init.mclk_freq_division = SPI_MCLK_DIV_8;
-    init.first_bit_transmission = SPI_FIRST_BIT_MSB;
-    init.frame_bit_num = width == 2 ? SPI_FRAME_16BIT : SPI_FRAME_8BIT;
-
-    spi_i2s_reset(SSC_SPI);
-    spi_init(SSC_SPI, &init);
-    spi_ti_mode_enable(SSC_SPI, TRUE);
-    spi_i2s_dma_receiver_enable(SSC_SPI, TRUE);
-
-    /* FeliCa and the sniffer both deliver LSB-first samples. */
-    SSC_SPI->ctrl1_bit.ltf = SPI_FIRST_BIT_LSB;
-    SSC_SPI->ctrl1_bit.spien = TRUE;
-}
-
-static void cmd_spi_init(void) {
-    spi_init_type init;
-
-    crm_periph_clock_enable(CMD_SPI_CLOCK, TRUE);
-
-    spi_default_para_init(&init);
-    init.transmission_mode = SPI_TRANSMIT_FULL_DUPLEX;
-    init.master_slave_mode = SPI_MODE_MASTER;
-    init.mclk_freq_division = SPI_MCLK_DIV_4;
-    init.first_bit_transmission = SPI_FIRST_BIT_MSB;
-    init.frame_bit_num = SPI_FRAME_16BIT;
-    init.clock_polarity = SPI_CLOCK_POLARITY_LOW;
-    init.clock_phase = SPI_CLOCK_PHASE_1EDGE;
-    init.cs_mode_selection = SPI_CS_SOFTWARE_MODE;
-    spi_init(CMD_SPI, &init);
-    spi_enable(CMD_SPI, TRUE);
-}
 
 static void cmd_send(uint16_t command, uint16_t value) {
     SSC_SPI->ctrl1_bit.spien = FALSE;
@@ -182,8 +142,7 @@ static int hf_setup(void) {
     }
 
     board_fpga_pins_init();
-    cmd_spi_init();
-    ssc_init(1);
+    board_fpga_spi_init(1);
     cmd_send(FPGA_CMD_SET_PWR_PWM_LOW_COUNT, hf_pwm_duty);
     return 0;
 }
@@ -384,8 +343,7 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
     }
 
     board_fpga_pins_init();
-    cmd_spi_init();
-    ssc_init(width);
+    board_fpga_spi_init(width);
 
     if (mode == PM5_FPGA_SSC_SNIFF) {
         conf_word = FPGA_MAJOR_MODE_HF_SNIFF;
