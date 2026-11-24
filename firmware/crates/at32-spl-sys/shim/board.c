@@ -152,10 +152,30 @@ void board_power_off(void) {
 }
 
 void board_delay_ms(uint32_t ms) {
+    /* SysTick on AHB/8: 288 MHz / 8 = 36 MHz, or 36 ticks per microsecond.
+     * This is the same clock source the Gowin JTAG code reconfigures. */
+    uint32_t fac_us = system_core_clock / 8U / 1000000U;
+
+    if (fac_us == 0) {
+        fac_us = 1;
+    }
+
     while (ms--) {
-        for (volatile uint32_t i = 0; i < 72000; i++) {
-            __NOP();
-        }
+        uint32_t temp;
+
+        SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+        SysTick->CTRL &= ~SysTick_CTRL_CLKSOURCE_Msk;
+        SysTick->VAL = 0;
+        SysTick->LOAD = 1000U * fac_us;
+        SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+
+        do {
+            temp = SysTick->CTRL;
+        } while ((temp & SysTick_CTRL_ENABLE_Msk) &&
+                 !(temp & SysTick_CTRL_COUNTFLAG_Msk));
+
+        SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
+        SysTick->VAL = 0;
     }
 }
 
