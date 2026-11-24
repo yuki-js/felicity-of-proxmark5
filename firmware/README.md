@@ -145,11 +145,11 @@ lets it arrive before `field_off`. The hit rate is still low because the
 PM5 to RC-S380 RF margin is small.
 
 The target path receives the RC-S380 polling request and sends a polling
-response. In a 2 second run, the PM5 counted 121 requests and 121 responses.
-The RC-S380 reader still reported `RECEIVE_TIMEOUT_ERROR`, so it did not
-accept the load-modulated response. A slot-0 sweep from -400 to +400 SSC
-ticks did not change that. The remaining issue is the load-modulation path
-or the RF coupling, not the frame parser or the slot arithmetic.
+response. With the PM5 in the same orientation as the student card, a 2
+second run returned 138 requests and 138 responses. The RC-S380 accepted all
+138 (`ok=138 fail=485`); the 485 failures were outside the emulation window.
+The earlier failures were the antenna orientation, not the frame parser or
+the slot arithmetic.
 
 `POWER_OFF` and the one-second button power-off are implemented and verified.
 The USB command removed the device from the USB bus after the response. The

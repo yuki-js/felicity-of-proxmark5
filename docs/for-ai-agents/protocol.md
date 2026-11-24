@@ -163,6 +163,11 @@ The application answers polling requests with IDm
 `0123456789abcdef` and PMm `0001ffffffffffff` in slot 0. The offset is a
 calibration knob; 0 is the nominal slot-0 start.
 
+With the PM5 in the orientation that couples with the RC-S380 reader, a 2
+second run returned 138 requests and 138 responses; the RC-S380 accepted all
+138. The frame, CRC, and slot-0 timing were correct. The earlier failures
+were the antenna orientation.
+
 The live 32-byte SSC window was captured with the pre-refactor `ssc-test
 poll` mode and remains a regression test in `pm5-felica`.
 
