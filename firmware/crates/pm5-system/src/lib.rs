@@ -4,6 +4,8 @@
 //! The application only sees [`Services`] after [`boot`]. It does not see the
 //! board init, the boot window, USB enumeration, or the bootrom mechanism.
 
+mod board;
+
 use at32f4xx_pac as _;
 use panic_halt as _;
 use pm5_hal::{Button, Clock, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture, Usb};
@@ -17,9 +19,7 @@ pub struct System {
 
 impl System {
     fn init_board() -> Self {
-        unsafe {
-            at32_spl_sys::board_init();
-        }
+        board::init();
         pm5_fpga_sys::init();
         Self { usb_ok: false }
     }
@@ -86,36 +86,32 @@ impl System {
 
 impl Leds for System {
     fn set(&mut self, led: Led, on: bool) {
-        unsafe {
-            at32_spl_sys::board_led_set(led as i32, on as i32);
-        }
+        board::led_set(led, on);
     }
 }
 
 impl Clock for System {
     fn delay_ms(&mut self, ms: u32) {
-        unsafe {
-            at32_spl_sys::board_delay_ms(ms);
-        }
+        board::delay_ms(ms);
     }
 }
 
 impl Reboot for System {
     fn reboot_to_bootloader(&mut self) -> ! {
-        unsafe { at32_spl_sys::board_reboot_to_bootloader() }
+        board::reboot_to_bootloader()
     }
 }
 
 impl Power for System {
     fn power_off(&mut self) -> ! {
         self.all_off();
-        unsafe { at32_spl_sys::board_power_off() }
+        board::power_off()
     }
 }
 
 impl Button for System {
     fn pressed(&mut self) -> bool {
-        unsafe { at32_spl_sys::board_button_pressed() != 0 }
+        board::button_pressed()
     }
 }
 

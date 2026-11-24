@@ -47,12 +47,12 @@ fn main() {
     build.file(vendor.join("drivers/src/at32f435_437_tmr.c"));
     build.file(vendor.join("drivers/src/at32f435_437_usb.c"));
     build.file(vendor.join("cmsis/cm4/device_support/system_at32f435_437.c"));
-    build.file("shim/board.c");
+    build.file("shim/spl_glue.c");
 
     build.warnings(false);
     build.compile("at32_spl");
 
-    println!("cargo:rerun-if-changed=shim/board.c");
+    println!("cargo:rerun-if-changed=shim/spl_glue.c");
     println!("cargo:rerun-if-changed=shim/board.h");
     println!("cargo:rerun-if-changed=vendor/at32_sys");
 }
