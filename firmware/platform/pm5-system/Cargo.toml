@@ -11,4 +11,4 @@ pm5-fpga-sys = { workspace = true }
 cortex-m = "0.7"
 cortex-m-rt = { version = "0.7", features = ["device"] }
 panic-halt = "1.0"
-pm5-hal = { workspace = true }
+pm5-platform-api = { workspace = true }

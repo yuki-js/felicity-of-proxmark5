@@ -3,4 +3,4 @@
 
 mod app;
 
-pm5_system::entry!(app::create());
+pm5_system::entry!(app::run);

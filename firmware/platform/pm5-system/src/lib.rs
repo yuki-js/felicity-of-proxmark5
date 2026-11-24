@@ -9,9 +9,9 @@ mod vector;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use panic_halt as _;
-use pm5_hal::{
-    Button, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture,
-    Usb,
+use pm5_platform_api::{
+    Button, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds, Platform, Power, Reboot,
+    SscCapture, Usb,
 };
 
 pub use cortex_m_rt;
@@ -234,12 +234,6 @@ impl FelicaTarget for System {
     }
 }
 
-/// The application runs after the system has brought up the board and USB.
-pub trait Application {
-    /// Runs the application. The system never returns from this call.
-    fn run(&mut self, services: &mut Services) -> !;
-}
-
 /// Services exposed to the application.
 ///
 /// The application can read the button, drive all four LEDs, use the USB byte
@@ -311,6 +305,12 @@ impl Services {
     fn restore_status_led(&mut self) {
         let connected = self.system.connected();
         self.system.set(Led::A, connected);
+    }
+}
+
+impl Platform for Services {
+    fn poll(&mut self) {
+        Services::poll(self);
     }
 }
 
@@ -408,9 +408,9 @@ impl Power for Services {
     }
 }
 
-/// Boots the board, runs the recovery window, initialises USB, and starts the
-/// application. The application is not started if USB fails.
-pub fn boot(app: &mut impl Application) -> ! {
+/// Boots the board, runs the recovery window, initialises USB, and invokes the
+/// supplied application entry. The application is not started if USB fails.
+pub fn boot(run: impl FnOnce(&mut Services) -> !) -> ! {
     unsafe {
         cortex_m::interrupt::enable();
     }
@@ -423,24 +423,23 @@ pub fn boot(app: &mut impl Application) -> ! {
     }
 
     let mut services = Services::new(system);
-    app.run(&mut services)
+    run(&mut services)
 }
 
-/// Defines the reset entry point and starts the application.
+/// Defines the reset entry point and starts the application entry.
 ///
-/// The system owns the reset vector and the boot sequence. The final binary
-/// only names the application value:
+/// The system owns the reset vector and the boot sequence. The final image
+/// supplies a function or closure that receives the platform services:
 ///
 /// ```ignore
-/// pm5_system::entry!(FelicityApp::new());
+/// pm5_system::entry!(app::run);
 /// ```
 #[macro_export]
 macro_rules! entry {
-    ($app:expr) => {
+    ($run:expr) => {
         #[$crate::cortex_m_rt::entry]
         fn main() -> ! {
-            let mut app = $app;
-            $crate::boot(&mut app)
+            $crate::boot($run)
         }
     };
 }

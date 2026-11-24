@@ -7,6 +7,5 @@ description = "felicity-pm5 application logic"
 
 [dependencies]
 pm5-felica = { workspace = true }
-pm5-hal = { workspace = true }
+pm5-platform-api = { workspace = true }
 pm5-protocol = { workspace = true }
-pm5-system = { workspace = true }

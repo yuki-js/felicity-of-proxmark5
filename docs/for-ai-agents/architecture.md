@@ -37,17 +37,18 @@ host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch, payloads
       |
 application (pm5-app)        FelicityApp, command loop, FeliCa parser use
       |
-services (pm5-system)        boot, USB, LEDs, button, clock, reboot, power, FPGA, HF
+platform API (pm5-platform-api) Platform, Usb, Leds, Button, Clock, ...
       |
-HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Power, Fpga, Iso18092
+platform services (pm5-system) boot, USB, LEDs, button, clock, reboot, power, FPGA, HF
       |
 system crates                at32-spl-sys, at32-usb-sys, pm5-fpga-sys
       |
 vendor C                     AT32 SPL, AT32 USB, Gowin JTAG, SPL glue
 ```
 
-`pm5-firmware` is above the application: it is the final image crate that
-links `pm5-system` and `pm5-app` and owns `memory.x`.
+`pm5-app` depends on `pm5-platform-api`; `pm5-system` depends on and
+implements it. `pm5-firmware` is the composition root: it depends on both
+`pm5-app` and `pm5-system`, links them, and owns `memory.x`.
 
 The RF transport will be shared because the SSC byte stream, field control,
 and time source are genuinely common. The protocols will not be shared.
@@ -69,13 +70,15 @@ hide exactly the information the firmware needs.
   CDC ring buffers. Rust sees a byte pipe. The Rust GPIO setup mirrors the
   vendor short-enum layout: `gpio_init_type` is 8 bytes, one `u32` pin mask
   followed by four `u8` enum fields.
-- `pm5-hal`: `no_std` hardware traits. No C types and no register access.
+- `pm5-platform-api`: the application-facing platform contract. It contains
+  the `Platform` trait and the individual capability traits. It has no C
+  types, register access, or `unsafe`.
 - `pm5-protocol`: `no_std` host frame codec, TLV `GET_INFO`, command enum,
   and dispatch. It has no hardware dependency and is tested on the host.
-- `pm5-system`: `no_std` system layer. It owns the reset entry macro,
-  `boot`, `Application`, `Services`, and the Rust board sequence in
-  `src/board.rs`. It implements the `pm5-hal` traits, including the generic
-  ISO18092 field/transceive transport, and re-exports the entry machinery.
+- `pm5-system`: `no_std` platform layer. It owns the reset entry macro,
+  `boot`, `Services`, and the Rust board sequence in `src/board.rs`. It
+  implements the `pm5-platform-api` traits, including the generic ISO18092
+  field/transceive transport, and re-exports the entry machinery.
 - `pm5-felica`: `no_std` FeliCa frame builder, parser, and fixed target
   profile. It builds the polling preamble, frame, timeslot, and CRC, follows
   the C reference parser (LSB-first SSC bytes, sync at a bit offset, both
@@ -89,13 +92,15 @@ hide exactly the information the firmware needs.
   `shim/fpga_ssc.c` now contains only compile-time layout asserts. The Gowin
   JTAG bit-banger remains vendor C. Its Rust API is a generic ISO18092
   field/transceive transport; it knows nothing about FeliCa frames.
-- `pm5-app`: the application library. It implements `Application::run`, owns
-  the protocol decoder and response buffer, builds the FeliCa polling
-  request, parses the capture with `pm5-felica`, and runs the FeliCa target
-  loop. It does not own the reset entry or the memory layout.
-- `pm5-firmware`: the final image crate. It owns `memory.x` and calls
-  `pm5_system::entry!(FelicityApp::new())`. `make build` targets this crate,
-  not `pm5-app`.
+- `pm5-app`: the application library. It runs against `Platform`, owns the
+  protocol decoder and response buffer, builds the FeliCa polling request,
+  parses the capture with `pm5-felica`, and runs the FeliCa target loop. It
+  does not depend on `pm5-system`, own the reset entry, or own the memory
+  layout.
+- `pm5-firmware`: the composition root and final image crate. It owns
+  `memory.x`, creates `FelicityApp`, and calls
+  `pm5_system::entry!(app::run)`. `make build` targets this crate, not
+  `pm5-app`.
 
 The host tools stay in Go.
 
@@ -118,7 +123,8 @@ reset
        -> boot_window (3 s, LED A blink, 1 s button hold -> bootrom)
        -> init_usb (failure: blink status, 2 s button hold -> bootrom)
        -> Services
-       -> Application::run
+       -> pm5-firmware composition root
+       -> FelicityApp::run
 ```
 
 `pm5-system` provides `entry!`, which expands to the `cortex-m-rt` reset
@@ -266,9 +272,11 @@ and the size before flashing.
 - No panics in parsers. Malformed input resets the parser.
 - The host protocol envelope is shared; payloads are per command.
 - Command numbers and payload layouts are kept in sync with the Go host.
-- Keep `pm5-hal` and `pm5-protocol` free of C types and `unsafe`.
+- Keep `pm5-platform-api` and `pm5-protocol` free of C types and `unsafe`.
 - Keep the boot sequence in `pm5-system`; add application-visible hardware
-  through `Services` and `pm5-hal`, not by reaching into the C shims.
+  through `Platform` and `Services`, not by reaching into the C shims.
+- `pm5-app` must not depend on `pm5-system`; the composition root belongs in
+  `pm5-firmware`.
 - Keep `pm5-app` a library. `pm5-firmware` owns the reset entry, `memory.x`,
   and the final image. Build `pm5-firmware`, not `pm5-app`.
 

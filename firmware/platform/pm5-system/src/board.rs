@@ -12,7 +12,7 @@ use at32_spl_sys::{
     spl_gpio_reset, spl_gpio_set, spl_pwc_ldo_1v3, spl_system_core_clock, system_core_clock_update,
 };
 use cortex_m::peripheral::{SCB, SYST};
-use pm5_hal::Led;
+use pm5_platform_api::Led;
 
 const POWER_PORT: u8 = GPIO_B;
 const POWER_PIN: u32 = 1 << 0;

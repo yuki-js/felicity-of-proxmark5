@@ -9,9 +9,12 @@ protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
   clock, the boot window, USB enumeration, LED A during boot, the bootrom
   return, and the reset entry macro. The board sequence is Rust in
   `pm5-system/src/board.rs`.
-- `pm5-app` is a library. It implements `Application::run` and the host
-  command loop. It builds the FeliCa polling request and parses the reply.
-  It does not own the reset entry or the memory layout.
+- `pm5-app` is a library. It runs against the `Platform` trait and owns the
+  host command loop. It builds the FeliCa polling request and parses the
+  reply. It does not own the reset entry or the memory layout.
+- `pm5-platform-api` is the application-facing capability contract. It
+  contains the `Platform` trait and the individual hardware capability
+  traits, with no C types, register access, or `unsafe`.
 - `pm5-protocol` implements `PING`, TLV `GET_INFO`, `POWER_OFF`,
   `REBOOT_BOOTLOADER`, `FPGA_INFO`, `FPGA_SSC_TEST`, `FELICA_POLL`,
   `FELICA_EMULATE`, and `FPGA_SET_PWM` dispatch.
@@ -33,7 +36,7 @@ protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
 ```text
 platform/at32-spl-sys/   AT32 SPL and the thin SPL glue under shim/
 platform/at32-usb-sys/   AT32 USB device library, CDC shim, descriptors
-platform/pm5-hal/        hardware traits and small service types
+platform/pm5-platform-api/ application-facing Platform and capability traits
 platform/pm5-fpga-sys/   FPGA bitstream, Gowin JTAG, generic HF transport
 platform/pm5-system/     entry!, boot, board, USB, Services
 application/pm5-protocol/ host frame codec, TLV GET_INFO, dispatch, payloads
@@ -59,13 +62,13 @@ reset
   -> pm5-app: FelicityApp::run
 ```
 
-`pm5-firmware/src/main.rs` keeps the reset entry, and `src/app.rs` constructs
-the application value:
+`pm5-firmware/src/main.rs` keeps the reset entry, and `src/app.rs` is the
+composition root that creates `FelicityApp` and runs it with `Services`:
 
 ```rust
 mod app;
 
-pm5_system::entry!(app::create());
+pm5_system::entry!(app::run);
 ```
 
 The application sees `Services`: USB bytes, all four LEDs, the button, time,

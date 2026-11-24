@@ -1,11 +1,10 @@
 //! FeliCa transactions over the PM5 services.
 
-use pm5_hal::{Clock, FelicaTarget, Iso18092};
-use pm5_system::Services;
+use pm5_platform_api::Platform;
 
 /// Sends one polling request and parses the captured response.
-pub(crate) fn poll(
-    services: &mut Services,
+pub(crate) fn poll<P: Platform>(
+    services: &mut P,
     system_code: u16,
     raw: &mut [u8; 16384],
 ) -> pm5_felica::PollResult {
@@ -24,7 +23,11 @@ pub(crate) fn poll(
 }
 
 /// Listens as a FeliCa target and answers the commands in the fixed profile.
-pub(crate) fn run_emulate(services: &mut Services, seconds: u8, slot_offset: i16) -> (u16, u16) {
+pub(crate) fn run_emulate<P: Platform>(
+    services: &mut P,
+    seconds: u8,
+    slot_offset: i16,
+) -> (u16, u16) {
     /* U-MAN: the Polling response time (A) is 512 bit periods. Subtract the
      * upstream air-to-ARM and ARM-to-air delays so the preamble starts at A. */
     const SLOT0_TICKS: u32 = 512 - 5;

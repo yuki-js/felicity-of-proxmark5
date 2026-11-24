@@ -141,9 +141,8 @@ name = "pm5-app"
 version = "0.1.0"
 dependencies = [
  "pm5-felica",
- "pm5-hal",
+ "pm5-platform-api",
  "pm5-protocol",
- "pm5-system",
 ]
 
 [[package]]
@@ -167,7 +166,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pm5-hal"
+name = "pm5-platform-api"
 version = "0.1.0"
 
 [[package]]
@@ -184,7 +183,7 @@ dependencies = [
  "cortex-m-rt",
  "panic-halt",
  "pm5-fpga-sys",
- "pm5-hal",
+ "pm5-platform-api",
 ]
 
 [[package]]

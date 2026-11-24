@@ -4,7 +4,7 @@ members = [
     "platform/at32-spl-sys",
     "platform/at32-usb-sys",
     "platform/pm5-fpga-sys",
-    "platform/pm5-hal",
+    "platform/pm5-platform-api",
     "platform/pm5-system",
     "application/pm5-protocol",
     "application/pm5-felica",
@@ -21,7 +21,7 @@ license = "GPL-3.0-only"
 at32-spl-sys = { path = "platform/at32-spl-sys" }
 at32-usb-sys = { path = "platform/at32-usb-sys" }
 pm5-fpga-sys = { path = "platform/pm5-fpga-sys" }
-pm5-hal = { path = "platform/pm5-hal" }
+pm5-platform-api = { path = "platform/pm5-platform-api" }
 pm5-system = { path = "platform/pm5-system" }
 pm5-protocol = { path = "application/pm5-protocol" }
 pm5-felica = { path = "application/pm5-felica" }

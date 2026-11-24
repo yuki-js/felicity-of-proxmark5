@@ -1,8 +1,7 @@
 //! The felicity-pm5 application loop.
 
-use pm5_hal::{Clock, Led, Leds, Usb};
+use pm5_platform_api::{Led, Platform};
 use pm5_protocol::Decoder;
-use pm5_system::{Application, Services};
 
 use crate::commands;
 
@@ -26,8 +25,9 @@ impl FelicityApp {
     }
 }
 
-impl Application for FelicityApp {
-    fn run(&mut self, services: &mut Services) -> ! {
+impl FelicityApp {
+    /// Runs the application against the platform capabilities.
+    pub fn run<P: Platform>(&mut self, services: &mut P) -> ! {
         services.all_off();
 
         loop {

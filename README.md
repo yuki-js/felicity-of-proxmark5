@@ -18,7 +18,7 @@ firmware/                  Rust firmware workspace
   platform/               hardware and boot layer
     at32-spl-sys/         AT32 SPL and the thin SPL glue
     at32-usb-sys/         AT32 USB device library and the CDC shim
-    pm5-hal/              hardware traits and service types
+    pm5-platform-api/     application-facing Platform and capability traits
     pm5-fpga-sys/         FPGA bitstream, Gowin JTAG, generic HF transport
     pm5-system/           entry, boot, Rust board sequence, USB, Services
   application/            host protocol and application logic

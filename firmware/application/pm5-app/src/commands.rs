@@ -1,16 +1,15 @@
 //! Host command dispatch and response handling.
 
-use pm5_hal::{Clock, Fpga, Power, Reboot, Usb};
+use pm5_platform_api::Platform;
 use pm5_protocol::{
     Command, Dispatch, Frame, dispatch, encode_felica_emulate, encode_felica_poll,
     encode_fpga_info, encode_fpga_ssc,
 };
-use pm5_system::Services;
 
 use crate::felica;
 
-fn reply(
-    services: &mut Services,
+fn reply<P: Platform>(
+    services: &mut P,
     output: &mut [u8; 256],
     command: Command,
     sequence: u8,
@@ -23,8 +22,8 @@ fn reply(
     }
 }
 
-pub(crate) fn handle(
-    services: &mut Services,
+pub(crate) fn handle<P: Platform>(
+    services: &mut P,
     output: &mut [u8; 256],
     raw: &mut [u8; 16384],
     frame: &Frame,
