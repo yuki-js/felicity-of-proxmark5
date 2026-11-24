@@ -1,6 +1,6 @@
 #![no_std]
 #![no_main]
 
-use pm5_app::FelicityApp;
+mod app;
 
-pm5_system::entry!(FelicityApp::new());
+pm5_system::entry!(app::create());
