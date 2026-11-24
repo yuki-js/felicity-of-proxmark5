@@ -69,9 +69,7 @@
   subdirectories. Build a copy in a work directory when a build is needed.
 - Add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
 - Add or use `at32f4xx-pac`. Use the vendor SPL through `at32-spl-sys`
-  shims. The existing `pm5-system` import is a legacy vector-table
-  dependency; do not add new PAC usage, and remove it when the vector table
-  is defined locally.
+  shims.
 
 The restriction applies only to dejima. Repository work is not restricted.
 

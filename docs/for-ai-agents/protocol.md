@@ -160,13 +160,18 @@ The hit rate is still low because the PM5 to RC-S380 RF margin is small.
 `seconds` (1-5) followed by an optional signed slot-0 offset in SSC ticks
 (i16 LE). The response payload is `requests` u16 LE and `responses` u16 LE.
 The application answers polling requests with IDm
-`0123456789abcdef` and PMm `0001ffffffffffff` in slot 0. The offset is a
-calibration knob; 0 is the nominal slot-0 start.
+`0123456789abcdef`, PMm `0001ffffffffffff`, and test System code 0x0123 in
+slot 0. The offset is a calibration knob; 0 is the nominal slot-0 start.
+Polling accepts `0xFF` wildcard bytes; a Request Code 0x01 response returns
+0x0123. The target also answers Request Service (`0x02`/`0x03`), Request
+Response (`0x04`/`0x05`), and Read Without Encryption (`0x06`/`0x07`) for
+profile services 0x000B and 0x0009.
 
 With the PM5 in the orientation that couples with the RC-S380 reader, a 2
-second run returned 138 requests and 138 responses; the RC-S380 accepted all
-138. The frame, CRC, and slot-0 timing were correct. The earlier failures
-were the antenna orientation.
+second polling-only run returned 138 requests and 138 responses; the RC-S380
+accepted all 138. The 2026-11-24 target run counted 344 requests and 344
+responses with the RC-S380 reader. The frame, CRC, and slot-0 timing were
+correct. Earlier failures were the antenna orientation.
 
 `FPGA_SET_PWM` (0x33) sets the PM5 BOOST PWM low-count. The request payload
 is a 12-bit duty (u16 LE); the response is one success byte. The firmware
@@ -186,5 +191,6 @@ The command numbers are shared by `host/internal/protocol/frame.go` and
 `firmware/crates/pm5-protocol/src/info.rs` and
 `host/internal/device/info.go`. The fixed payloads are in
 `firmware/crates/pm5-protocol/src/payload.rs`. The FeliCa parser is in
-`firmware/crates/pm5-felica/src/lib.rs`. Change both sides together and
+`firmware/crates/pm5-felica/src/parser.rs`, and the target profile is in
+`firmware/crates/pm5-felica/src/target/`. Change both sides together and
 update the tests.

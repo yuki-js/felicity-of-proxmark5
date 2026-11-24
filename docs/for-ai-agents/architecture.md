@@ -43,7 +43,7 @@ HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Power, Fpga, Iso1
       |
 system crates                at32-spl-sys, at32-usb-sys, pm5-fpga-sys
       |
-vendor C                     AT32 SPL, AT32 USB, Gowin JTAG, FPGA/SSC
+vendor C                     AT32 SPL, AT32 USB, Gowin JTAG, SPL glue
 ```
 
 `pm5-firmware` is above the application: it is the final image crate that
@@ -63,8 +63,12 @@ hide exactly the information the firmware needs.
   and bootrom common area are Rust in `pm5-system`. `unsafe` stays behind
   this boundary.
 - `at32-usb-sys`: raw C ABI for the vendor AT32 USB device library and the
-  CDC shim (`shim/usb_cdc.c`). The C side owns the OTG2 interrupt, endpoint
-  handling, and the CDC ring buffers. Rust sees a byte pipe.
+  CDC shim (`shim/usb_cdc.c`). The descriptor bytes and the OTG2 PB14/PB15
+  pin mux are Rust in `src/descriptors.rs` and `src/usb_pins.rs`; the C side
+  owns the vendor USB stack, the OTG interrupt, endpoint handling, and the
+  CDC ring buffers. Rust sees a byte pipe. The Rust GPIO setup mirrors the
+  vendor short-enum layout: `gpio_init_type` is 8 bytes, one `u32` pin mask
+  followed by four `u8` enum fields.
 - `pm5-hal`: `no_std` hardware traits. No C types and no register access.
 - `pm5-protocol`: `no_std` host frame codec, TLV `GET_INFO`, command enum,
   and dispatch. It has no hardware dependency and is tested on the host.
@@ -72,19 +76,23 @@ hide exactly the information the firmware needs.
   `boot`, `Application`, `Services`, and the Rust board sequence in
   `src/board.rs`. It implements the `pm5-hal` traits, including the generic
   ISO18092 field/transceive transport, and re-exports the entry machinery.
-- `pm5-felica`: `no_std` FeliCa polling frame builder and parser. It builds
-  the preamble, frame, timeslot, and CRC, and follows the C reference parser:
-  LSB-first SSC bytes, sync at a bit offset, both polarities, false-sync
-  resets, and the polling response checks. It has no hardware dependency and
-  is tested on the host.
-- `pm5-fpga-sys`: the FPGA/HF shim. It embeds the 221 KB bitstream, owns the
-  Gowin JTAG loader, the FPGA command SPI, and the SSC/DMA capture. Its Rust
-  API is a generic ISO18092 field/transceive transport; it knows nothing
-  about FeliCa frames.
+- `pm5-felica`: `no_std` FeliCa frame builder, parser, and fixed target
+  profile. It builds the polling preamble, frame, timeslot, and CRC, follows
+  the C reference parser (LSB-first SSC bytes, sync at a bit offset, both
+  polarities, false-sync resets, and the polling response checks), and builds
+  the target responses for Request Service, Request Response, and Read Without
+  Encryption. It has no hardware dependency and is tested on the host.
+- `pm5-fpga-sys`: the FPGA/HF layer. It embeds the 221 KB bitstream, owns the
+  Gowin JTAG loader, the FPGA command SPI, and the SSC/DMA capture. The board
+  pins, SPI3/SPI4 setup, command SPI, SSC clock, DMA/TMR setup, reader
+  transport, target transport, diagnostics, and PWM cache are Rust modules;
+  `shim/fpga_ssc.c` now contains only compile-time layout asserts. The Gowin
+  JTAG bit-banger remains vendor C. Its Rust API is a generic ISO18092
+  field/transceive transport; it knows nothing about FeliCa frames.
 - `pm5-app`: the application library. It implements `Application::run`, owns
   the protocol decoder and response buffer, builds the FeliCa polling
-  request, and parses the capture with `pm5-felica`. It does not own the
-  reset entry or the memory layout.
+  request, parses the capture with `pm5-felica`, and runs the FeliCa target
+  loop. It does not own the reset entry or the memory layout.
 - `pm5-firmware`: the final image crate. It owns `memory.x` and calls
   `pm5_system::entry!(FelicityApp::new())`. `make build` targets this crate,
   not `pm5-app`.
@@ -120,6 +128,14 @@ names the application value:
 ```rust
 pm5_system::entry!(FelicityApp::new());
 ```
+
+The AT32F435 external interrupt table is Rust in
+`pm5-system/src/vector.rs`. It has 115 slots for IRQ 0 to 114, including the
+reserved slots that the vendor startup file leaves zero.
+`pm5-firmware/device.x` provides every handler name as a weak alias for
+`DefaultHandler` through `cortex-m-rt`'s `device` feature, so a handler is
+added by defining the same symbol in Rust or C. The project no longer uses
+`at32f4xx-pac`.
 
 `pm5-app` is a library. The firmware image crate exists so that the
 application does not own the reset vector, the linker script, or the flash
@@ -163,6 +179,20 @@ window, or the USB-error loop.
   caller's start clock, sends the caller's bytes by load modulation, and
   returns to listen.
 
+The FeliCa target answers a fixed card profile: IDm
+`0123456789abcdef`, PMm `0001ffffffffffff`, and System code 0x0123. The
+system code is the test value used by the RC-S380 emulator, not a claim that
+the profile is a real card from that system. The Polling path accepts `0xFF`
+wildcard bytes and a specific 0x0123 request; a Request Code 0x01 response
+returns 0x0123. Request Service, Request Response, and Read Without
+Encryption are answered; Request Service and Read Without Encryption use the
+profile services 0x000B (read only, Blocks 0-1) and 0x0009 (read/write,
+Blocks 0-3; writes are not implemented). The application owns the command
+dispatch, the response frames, and the CRC; the system only moves SSC bytes.
+`tools/rcs380 raw <hex>` sends one raw FeliCa packet from the RC-S380 reader
+and prints the raw response, which checks these commands without a physical
+card.
+
 `Services::poll` services the system-owned button. The application should
 call it once per main-loop iteration. Holding the button for one second
 starts the four-LED blink, and releasing it powers off. A new press during
@@ -204,6 +234,9 @@ works with both the C and Rust images during the transition.
   (HF reader, sniff, probe), and `felica-poll`. `felica-poll` is the
   end-to-end test: the application builds the request, the system moves the
   bytes, and `pm5-felica` parses the reply.
+- The FeliCa target is tested with the RC-S380 as the reader. The PM5 counts
+  the requests it answers, and `rcs380 raw` checks Request Service, Request
+  Response, and Read Without Encryption against the fixed profile.
 - The board Rust sequence is verified by booting the image, USB enumeration,
   `PING`, `info`, and `felica-poll` on the PM5.
 
@@ -245,9 +278,9 @@ The AT32 vendor USB device stack is used on OTG2 behind `at32-usb-sys`. It
 enumerates as `9ac4:4b8f PM5 Felicity`, and the CDC shim exposes a byte pipe.
 The PM5 frame and command protocol stay in Rust.
 
-The vector table uses the PAC name `OTGFS2` (IRQ 93); the vendor header uses
-`OTGFS2_IRQHandler`. The C shim provides a strong `OTGFS2` symbol so the
-interrupt reaches `usbd_irq_handler`.
+The USB interrupt is the vendor name `OTGFS2_IRQHandler` (IRQ 93). The slot
+in `pm5-system/src/vector.rs` names it, and the C shim defines that symbol
+through `OTG_IRQ_HANDLER`, so the interrupt reaches `usbd_irq_handler`.
 
 A native Rust USB stack is still possible later. It is not required for
 parity, and replacing a working enumeration path before the RF work would
@@ -274,7 +307,9 @@ add risk without helping the card protocols.
    `pm5-felica`; the system has a generic ISO18092 transport.
 9. Add FeliCa read/write commands.
 10. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
-11. Continue moving C shim logic into Rust: USB descriptors/ring buffer,
-    FPGA loader, and SSC setup. Keep the Gowin vendor code wrapped.
+11. Continue moving C shim logic into Rust: the USB ring buffer and interrupt
+    handling. The USB descriptors, OTG pin setup, FPGA loader, board pin
+    setup, SPI init, SSC transport, DMA/TMR setup, and target transport are
+    already Rust. The Gowin vendor JTAG bit-banger and the SPL C glue remain.
 12. Delete `reference/oldfirmware/` only after the Rust firmware has been
     stable on the real PM5.
