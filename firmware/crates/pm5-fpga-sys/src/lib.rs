@@ -57,6 +57,11 @@ unsafe extern "C" {
         out_len: *mut u16,
     ) -> i32;
     fn fpga_hf_field_off();
+    fn fpga_hf_target_start() -> i32;
+    fn fpga_hf_target_read(value: *mut u8, clock: *mut u32) -> i32;
+    fn fpga_hf_target_clock() -> u32;
+    fn fpga_hf_target_send_at(start_clock: u32, tx: *const u8, tx_len: u16) -> i32;
+    fn fpga_hf_target_stop();
     fn fpga_ssc_test(
         mode: u8,
         captured: *mut u16,
@@ -203,6 +208,37 @@ pub fn hf_transceive(tx: &[u8], rx: &mut [u8]) -> Option<usize> {
 /// Turns the HF field off.
 pub fn hf_field_off() {
     unsafe { fpga_hf_field_off() }
+}
+
+/// Starts ISO18092 target listen mode without driving our own field.
+pub fn target_start() -> bool {
+    unsafe { fpga_hf_target_start() == 0 }
+}
+
+/// Reads one demodulated SSC byte and its TMR2 clock.
+pub fn target_read() -> Option<(u8, u32)> {
+    let mut value = 0u8;
+    let mut clock = 0u32;
+    let rc = unsafe { fpga_hf_target_read(&mut value, &mut clock) };
+    if rc > 0 { Some((value, clock)) } else { None }
+}
+
+/// Returns the current TMR2 clock in SSC bit ticks.
+pub fn target_clock() -> u32 {
+    unsafe { fpga_hf_target_clock() }
+}
+
+/// Waits until `start_clock` and sends the target response by load modulation.
+pub fn target_send_at(start_clock: u32, tx: &[u8]) -> bool {
+    if tx.is_empty() || tx.len() > u16::MAX as usize {
+        return false;
+    }
+    unsafe { fpga_hf_target_send_at(start_clock, tx.as_ptr(), tx.len() as u16) == 0 }
+}
+
+/// Stops target mode and turns the FPGA off.
+pub fn target_stop() {
+    unsafe { fpga_hf_target_stop() }
 }
 
 /// Runs one SSC capture. Returns `(captured, remaining)` and fills `sample`.

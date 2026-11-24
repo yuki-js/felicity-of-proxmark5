@@ -155,6 +155,12 @@ window, or the USB-error loop.
   SSC bytes. The system does not depend on `pm5-felica`. `FELICA_POLL` uses a
   16 KB receive buffer, which keeps the field on for about 1.8 s so a card
   emulator can answer through its USB round trip.
+- `FelicaTarget`: `target_start`, `target_read`, `target_clock`,
+  `target_send_at`, and `target_stop`. The application owns the polling
+  request parser, response builder, and slot-0 timing. The system starts
+  target listen mode, reads one SSC byte with the TMR2 clock, waits for the
+  caller's start clock, sends the caller's bytes by load modulation, and
+  returns to listen.
 
 `Services::poll` services the system-owned button. The application should
 call it once per main-loop iteration. Holding the button for one second

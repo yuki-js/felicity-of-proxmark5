@@ -37,6 +37,15 @@ pub enum Dispatch {
         /// System code from the request payload, defaulting to 0xFFFF.
         system_code: u16,
     },
+    /// Listen as a FeliCa target and reply with `FELICA_EMULATE`.
+    FelicaEmulate {
+        /// Request sequence number.
+        sequence: u8,
+        /// Seconds to listen, clamped to 1..=5.
+        seconds: u8,
+        /// Signed adjustment to the slot-0 response start, in SSC ticks.
+        slot_offset: i16,
+    },
 }
 
 /// Dispatches one request frame.
@@ -87,6 +96,20 @@ pub fn dispatch(request: &Frame) -> Dispatch {
             Dispatch::FelicaPoll {
                 sequence: request.sequence,
                 system_code,
+            }
+        }
+        Command::FelicaEmulate => {
+            let payload = request.payload();
+            let seconds = payload.first().copied().unwrap_or(1).clamp(1, 5);
+            let slot_offset = if payload.len() >= 3 {
+                i16::from_le_bytes([payload[1], payload[2]])
+            } else {
+                0
+            };
+            Dispatch::FelicaEmulate {
+                sequence: request.sequence,
+                seconds,
+                slot_offset,
             }
         }
         _ => Dispatch::Ignore,
@@ -146,6 +169,23 @@ mod tests {
                 assert_eq!(response.command, Command::PowerOff.response());
                 assert_eq!(response.sequence, 15);
                 assert!(response.payload().is_empty());
+            }
+            other => panic!("unexpected dispatch: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn felica_emulate_clamps_the_seconds() {
+        let request = Frame::request(Command::FelicaEmulate, 12, &[9, 0xfe, 0xff]).unwrap();
+        match dispatch(&request) {
+            Dispatch::FelicaEmulate {
+                sequence,
+                seconds,
+                slot_offset,
+            } => {
+                assert_eq!(sequence, 12);
+                assert_eq!(seconds, 5);
+                assert_eq!(slot_offset, -2);
             }
             other => panic!("unexpected dispatch: {other:?}"),
         }

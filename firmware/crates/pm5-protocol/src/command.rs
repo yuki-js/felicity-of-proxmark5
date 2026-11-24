@@ -20,6 +20,8 @@ pub enum Command {
     FpgaInfo = 0x30,
     /// Captures one SSC test buffer. Reserved.
     FpgaSscTest = 0x31,
+    /// Listens as an ISO18092 target and answers polling requests.
+    FelicaEmulate = 0x32,
 }
 
 impl Command {
@@ -39,6 +41,7 @@ impl Command {
             0x20 => Self::Iso14443bReqB,
             0x30 => Self::FpgaInfo,
             0x31 => Self::FpgaSscTest,
+            0x32 => Self::FelicaEmulate,
             _ => return None,
         })
     }

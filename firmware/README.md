@@ -101,6 +101,7 @@ pm5ctl ssc-test sniff
 pm5ctl ssc-test probe
 pm5ctl ssc-test listen
 pm5ctl felica-poll
+pm5ctl felica-emulate 2
 pm5ctl power-off   # deliberately cuts power; use only when ready to power on again
 ```
 
@@ -108,7 +109,10 @@ pm5ctl power-off   # deliberately cuts power; use only when ready to power on ag
 and `ssc-test probe` are the passive and envelope diagnostics. `ssc-test
 listen` puts the FPGA in ISO18092 target mode without a reader field and
 captures the external reader's polling request. `felica-poll` builds the
-polling request in the application and parses the reply.
+polling request in the application and parses the reply. `felica-emulate`
+listens as a target and answers polling requests with a fixed IDm and PMm.
+The optional second argument is a signed slot-0 offset in SSC ticks for
+timing calibration.
 
 ## Status
 
@@ -139,6 +143,13 @@ pmm=00 01 ff ff ff ff ff ff
 The RC-S380 response goes through USB and userspace, so the wider window
 lets it arrive before `field_off`. The hit rate is still low because the
 PM5 to RC-S380 RF margin is small.
+
+The target path receives the RC-S380 polling request and sends a polling
+response. In a 2 second run, the PM5 counted 121 requests and 121 responses.
+The RC-S380 reader still reported `RECEIVE_TIMEOUT_ERROR`, so it did not
+accept the load-modulated response. A slot-0 sweep from -400 to +400 SSC
+ticks did not change that. The remaining issue is the load-modulation path
+or the RF coupling, not the frame parser or the slot arithmetic.
 
 `POWER_OFF` and the one-second button power-off are implemented and verified.
 The USB command removed the device from the USB bus after the response. The

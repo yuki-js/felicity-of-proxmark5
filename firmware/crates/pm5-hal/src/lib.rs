@@ -120,3 +120,25 @@ pub trait Iso18092 {
     /// `Some(0)`.
     fn transceive(&mut self, tx: &[u8], rx: &mut [u8]) -> Option<usize>;
 }
+
+/// ISO18092 target (card) transport.
+///
+/// The application owns FeliCa framing and timing. The system only starts
+/// target listen mode, reads demodulated bytes with the SSC clock, and sends
+/// caller-supplied bytes by load modulation at a caller-supplied clock.
+pub trait FelicaTarget {
+    /// Starts target listen mode without driving our own field.
+    fn target_start(&mut self) -> bool;
+
+    /// Reads one demodulated SSC byte and the clock at the read.
+    fn target_read(&mut self) -> Option<(u8, u32)>;
+
+    /// Returns the current SSC clock.
+    fn target_clock(&mut self) -> u32;
+
+    /// Waits until `start_clock` and sends the target response.
+    fn target_send_at(&mut self, start_clock: u32, tx: &[u8]) -> bool;
+
+    /// Stops target mode.
+    fn target_stop(&mut self);
+}

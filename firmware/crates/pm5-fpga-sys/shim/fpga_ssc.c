@@ -348,6 +348,80 @@ void fpga_hf_field_off(void) {
     cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
 }
 
+int fpga_hf_target_start(void) {
+    if (hf_setup() != 0) {
+        return -1;
+    }
+
+    /* Listen to the external reader's field without driving our own. */
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_NOMOD);
+    ssc_clock_start();
+
+    while ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
+        (void)SSC_SPI->dt;
+    }
+    return 0;
+}
+
+int fpga_hf_target_read(uint8_t *value, uint32_t *clock) {
+    if (value == 0 || clock == 0) {
+        return -1;
+    }
+    if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) == 0) {
+        return 0;
+    }
+    *value = (uint8_t)SSC_SPI->dt;
+    *clock = TMR2->cval;
+    return 1;
+}
+
+uint32_t fpga_hf_target_clock(void) {
+    return TMR2->cval;
+}
+
+int fpga_hf_target_send_at(uint32_t start_clock, const uint8_t *tx, uint16_t tx_len) {
+    if (tx == 0 || tx_len == 0) {
+        return -1;
+    }
+
+    /* Align the first preamble byte to an SSC byte boundary, as the upstream
+     * reader does, then wait for the slot. */
+    start_clock = (start_clock & ~7u) + 8u;
+
+    /* Modulation enabled, reader power off: load modulation of the external
+     * reader's field. */
+    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_HF_ISO18092);
+
+    for (uint32_t i = 0; i < 20000000u; i++) {
+        if ((int32_t)(TMR2->cval - start_clock) >= 0) {
+            break;
+        }
+        if (i == 19999999u) {
+            return -1;
+        }
+    }
+
+    for (uint16_t i = 0; i < tx_len; i++) {
+        if (ssc_tx_byte(tx[i]) != 0) {
+            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+            return -1;
+        }
+    }
+
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_NOMOD);
+
+    while ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
+        (void)SSC_SPI->dt;
+    }
+    return 0;
+}
+
+void fpga_hf_target_stop(void) {
+    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+}
+
 static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
     uint32_t sum = 0;
     uint8_t average;

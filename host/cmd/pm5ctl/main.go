@@ -14,13 +14,13 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
 	args := flag.Args()
-	if len(args) < 1 || len(args) > 2 {
+	if len(args) < 1 || len(args) > 3 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -78,6 +78,28 @@ func main() {
 		if poll.Status != 0 {
 			fail(fmt.Errorf("FeliCa polling failed (status %d)", poll.Status))
 		}
+	case "felica-emulate":
+		seconds := uint64(1)
+		if len(args) >= 2 {
+			value, err := strconv.ParseUint(args[1], 10, 8)
+			if err != nil || value < 1 || value > 5 {
+				fail(fmt.Errorf("seconds must be between 1 and 5"))
+			}
+			seconds = value
+		}
+		slotOffset := int64(0)
+		if len(args) >= 3 {
+			value, err := strconv.ParseInt(args[2], 10, 16)
+			if err != nil || value < -512 || value > 512 {
+				fail(fmt.Errorf("slot offset must be between -512 and 512"))
+			}
+			slotOffset = value
+		}
+		emulate, err := d.FelicaEmulate(uint8(seconds), int16(slotOffset))
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("requests=%d responses=%d\n", emulate.Requests, emulate.Responses)
 	case "ssc-test":
 		mode := uint8(0)
 		if len(args) == 2 {

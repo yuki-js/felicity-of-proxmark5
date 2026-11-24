@@ -156,6 +156,13 @@ pmm=00 01 ff ff ff ff ff ff
 The RC-S380 log showed the PM5 polling request and the emulated response.
 The hit rate is still low because the PM5 to RC-S380 RF margin is small.
 
+`FELICA_EMULATE` (0x32) listens as an ISO18092 target. The request payload is
+`seconds` (1-5) followed by an optional signed slot-0 offset in SSC ticks
+(i16 LE). The response payload is `requests` u16 LE and `responses` u16 LE.
+The application answers polling requests with IDm
+`0123456789abcdef` and PMm `0001ffffffffffff` in slot 0. The offset is a
+calibration knob; 0 is the nominal slot-0 start.
+
 The live 32-byte SSC window was captured with the pre-refactor `ssc-test
 poll` mode and remains a regression test in `pm5-felica`.
 

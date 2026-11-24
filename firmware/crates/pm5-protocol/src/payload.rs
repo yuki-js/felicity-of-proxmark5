@@ -23,6 +23,14 @@ pub fn encode_fpga_ssc(captured: u16, remaining: u16, sample: &[u8; 32]) -> [u8;
     out
 }
 
+/// Encodes the `FELICA_EMULATE` response: requests u16 LE, responses u16 LE.
+pub fn encode_felica_emulate(requests: u16, responses: u16) -> [u8; 4] {
+    let mut out = [0u8; 4];
+    out[0..2].copy_from_slice(&requests.to_le_bytes());
+    out[2..4].copy_from_slice(&responses.to_le_bytes());
+    out
+}
+
 /// Encodes the `FELICA_POLL` response.
 ///
 /// Layout: status u8, state u8, len u16 LE, crc_ok u8, raw_len u8,

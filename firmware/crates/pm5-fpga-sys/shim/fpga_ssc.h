@@ -27,6 +27,25 @@ int fpga_hf_transceive(const uint8_t *tx, uint16_t tx_len, uint8_t *rx,
 /* Turn the HF field off. */
 void fpga_hf_field_off(void);
 
+/* Start ISO18092 target listen mode: no reader field, modulation disabled,
+ * SSC clock running. Returns 0 on success. */
+int fpga_hf_target_start(void);
+
+/* Read one demodulated SSC byte and the TMR2 clock at the read. Returns 1
+ * when a byte was read, 0 when the SSC has no data, and -1 on bad arguments. */
+int fpga_hf_target_read(uint8_t *value, uint32_t *clock);
+
+/* Current TMR2 clock, in SSC bit ticks. */
+uint32_t fpga_hf_target_clock(void);
+
+/* Wait until start_clock, switch to target transmit (load modulation), send
+ * the caller's preamble and frame bytes, then return to listen. Returns 0 on
+ * success. */
+int fpga_hf_target_send_at(uint32_t start_clock, const uint8_t *tx, uint16_t tx_len);
+
+/* Stop target mode and turn the FPGA off. */
+void fpga_hf_target_stop(void);
+
 /* Configure the FPGA for the requested diagnostic mode, capture a short
  * SSC/DMA window, and return the captured byte count, the DMA remaining byte
  * count, and a sample of the received bytes. Returns 0 if the capture ran. */

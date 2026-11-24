@@ -207,6 +207,34 @@ func (d *Device) FelicaPoll(systemCode uint16) (FelicaPoll, error) {
 	return out, nil
 }
 
+// FelicaEmulate is the result of a target-mode polling emulation.
+type FelicaEmulate struct {
+	Requests  uint16
+	Responses uint16
+}
+
+// FelicaEmulate asks the PM5 to listen as a FeliCa target for seconds and
+// answer polling requests with a fixed IDm and PMm. slotOffset adjusts the
+// slot-0 response start in SSC ticks.
+func (d *Device) FelicaEmulate(seconds uint8, slotOffset int16) (FelicaEmulate, error) {
+	value := uint16(slotOffset)
+	payload := []byte{seconds, byte(value), byte(value >> 8)}
+	resp, err := d.roundTrip(protocol.CmdFelicaEmulate, payload)
+	if err != nil {
+		return FelicaEmulate{}, err
+	}
+	if len(resp.Payload) != 4 {
+		return FelicaEmulate{}, fmt.Errorf("felica emulate: payload length = %d, want 4", len(resp.Payload))
+	}
+	le16 := func(p []byte) uint16 {
+		return uint16(p[0]) | uint16(p[1])<<8
+	}
+	return FelicaEmulate{
+		Requests:  le16(resp.Payload[0:2]),
+		Responses: le16(resp.Payload[2:4]),
+	}, nil
+}
+
 // FPGASSC is a short raw capture from the FPGA SSC link.
 type FPGASSC struct {
 	Captured  uint16

@@ -8,7 +8,10 @@ mod board;
 
 use at32f4xx_pac as _;
 use panic_halt as _;
-use pm5_hal::{Button, Clock, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture, Usb};
+use pm5_hal::{
+    Button, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture,
+    Usb,
+};
 
 pub use cortex_m_rt;
 
@@ -172,6 +175,28 @@ impl Iso18092 for System {
     }
 }
 
+impl FelicaTarget for System {
+    fn target_start(&mut self) -> bool {
+        pm5_fpga_sys::target_start()
+    }
+
+    fn target_read(&mut self) -> Option<(u8, u32)> {
+        pm5_fpga_sys::target_read()
+    }
+
+    fn target_clock(&mut self) -> u32 {
+        pm5_fpga_sys::target_clock()
+    }
+
+    fn target_send_at(&mut self, start_clock: u32, tx: &[u8]) -> bool {
+        pm5_fpga_sys::target_send_at(start_clock, tx)
+    }
+
+    fn target_stop(&mut self) {
+        pm5_fpga_sys::target_stop();
+    }
+}
+
 /// The application runs after the system has brought up the board and USB.
 pub trait Application {
     /// Runs the application. The system never returns from this call.
@@ -299,6 +324,28 @@ impl Iso18092 for Services {
 
     fn transceive(&mut self, tx: &[u8], rx: &mut [u8]) -> Option<usize> {
         self.system.transceive(tx, rx)
+    }
+}
+
+impl FelicaTarget for Services {
+    fn target_start(&mut self) -> bool {
+        self.system.target_start()
+    }
+
+    fn target_read(&mut self) -> Option<(u8, u32)> {
+        self.system.target_read()
+    }
+
+    fn target_clock(&mut self) -> u32 {
+        self.system.target_clock()
+    }
+
+    fn target_send_at(&mut self, start_clock: u32, tx: &[u8]) -> bool {
+        self.system.target_send_at(start_clock, tx)
+    }
+
+    fn target_stop(&mut self) {
+        self.system.target_stop();
     }
 }
 

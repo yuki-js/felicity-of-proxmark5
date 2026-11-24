@@ -39,6 +39,7 @@ const (
 	CmdISO14443BReqB    Command = 0x20
 	CmdFPGAInfo         Command = 0x30
 	CmdFPGASSC          Command = 0x31
+	CmdFelicaEmulate    Command = 0x32
 	responseFlag        Command = 0x80
 )
 
