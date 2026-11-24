@@ -6,9 +6,9 @@
 //! sequence, HF field policy, and protocol framing are Rust.
 
 use at32_spl_sys::{
-    GPIO_A, GPIO_C, GPIO_D, GPIO_PULL_DOWN, GPIO_PULL_NONE, GPIO_PULL_UP, crm_clkout_div_set,
-    crm_clock_out1_set, spl_gpio_clock_enable, spl_gpio_input_init, spl_gpio_mux,
-    spl_gpio_mux_init, spl_gpio_output_init,
+    GPIO_A, GPIO_B, GPIO_C, GPIO_D, GPIO_PULL_DOWN, GPIO_PULL_NONE, GPIO_PULL_UP,
+    crm_clkout_div_set, crm_clock_out1_set, spl_gpio_clock_enable, spl_gpio_input_init,
+    spl_gpio_mux, spl_gpio_mux_init, spl_gpio_output_init, spl_gpio_set,
 };
 use core::sync::atomic::{AtomicBool, Ordering};
 
@@ -164,6 +164,51 @@ pub fn info() -> Option<(u32, u32, u32)> {
     unsafe { gowin_jtag_deinit() };
 
     Some((idcode, usercode, status))
+}
+
+/// Configures the FPGA switch, SSC pins, and command SPI pins.
+///
+/// The C shim calls this after loading the bitstream, because the Gowin JTAG
+/// loader shares the command-pin pins.
+#[unsafe(no_mangle)]
+pub extern "C" fn board_fpga_pins_init() {
+    const FPGA_SWITCH: u32 = 1 << 5;
+    const SSC_FRAME: u32 = 1 << 6;
+    const SSC_CLK: u32 = 1 << 7;
+    const SSC_DOUT: u32 = 1 << 8;
+    const SSC_DIN: u32 = 1 << 9;
+    const CMD_SCK: u32 = 1 << 10;
+    const CMD_MISO: u32 = 1 << 11;
+    const CMD_MOSI: u32 = 1 << 12;
+    const CMD_CS: u32 = 1 << 15;
+
+    unsafe {
+        spl_gpio_clock_enable(GPIO_B);
+        spl_gpio_set(GPIO_B, FPGA_SWITCH);
+        spl_gpio_output_init(GPIO_B, FPGA_SWITCH, 0, GPIO_PULL_NONE);
+
+        spl_gpio_mux_init(GPIO_B, SSC_FRAME, GPIO_PULL_DOWN);
+        spl_gpio_mux(GPIO_B, 6, 6);
+        spl_gpio_mux_init(GPIO_B, SSC_CLK, GPIO_PULL_DOWN);
+        spl_gpio_mux(GPIO_B, 7, 6);
+        spl_gpio_mux_init(GPIO_B, SSC_DOUT, GPIO_PULL_DOWN);
+        spl_gpio_mux(GPIO_B, 8, 6);
+        spl_gpio_mux_init(GPIO_B, SSC_DIN, GPIO_PULL_UP);
+        spl_gpio_mux(GPIO_B, 9, 6);
+
+        spl_gpio_clock_enable(GPIO_A);
+        spl_gpio_clock_enable(GPIO_C);
+
+        spl_gpio_mux_init(GPIO_C, CMD_SCK, GPIO_PULL_NONE);
+        spl_gpio_mux(GPIO_C, 10, 6);
+        spl_gpio_mux_init(GPIO_C, CMD_MISO, GPIO_PULL_NONE);
+        spl_gpio_mux(GPIO_C, 11, 6);
+        spl_gpio_mux_init(GPIO_C, CMD_MOSI, GPIO_PULL_NONE);
+        spl_gpio_mux(GPIO_C, 12, 6);
+
+        spl_gpio_set(GPIO_A, CMD_CS);
+        spl_gpio_output_init(GPIO_A, CMD_CS, 0, GPIO_PULL_NONE);
+    }
 }
 
 /// Initialises the HF pins, command SPI, and SSC.

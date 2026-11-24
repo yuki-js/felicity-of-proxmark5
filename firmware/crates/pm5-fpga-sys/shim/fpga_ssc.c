@@ -12,6 +12,9 @@
 #include "at32f435_437_spi.h"
 #include "at32f435_437_tmr.h"
 
+/* FPGA switch, SSC pins, and command SPI pins. Implemented in Rust. */
+void board_fpga_pins_init(void);
+
 /* SSC: SPI4 in TI slave mode, clocked by the FPGA.
  * Command: SPI3 master, 16-bit command/data words. */
 #define SSC_SPI             SPI4
@@ -28,36 +31,15 @@
 
 #define FPGA_CMD_SET_CONFREG        (1u << 12)
 #define FPGA_CMD_SET_PWR_PWM_LOW_COUNT (4u << 12)
+/* The pin mux for the command SPI is configured in Rust; C only drives CS. */
+#define CMD_CS_GPIO         GPIOA
+#define CMD_CS_PIN          GPIO_PINS_15
 #define FPGA_MAJOR_MODE_HF_SNIFF    (3u << 6)
 #define FPGA_MAJOR_MODE_HF_ISO18092 (4u << 6)
 #define FPGA_MAJOR_MODE_OFF         (7u << 6)
 #define FPGA_HF_ISO18092_FLAG_NOMOD (1u)
 #define FPGA_HF_ISO18092_FLAG_READER (4u)
 #define FPGA_HF_ISO18092_FLAG_PROBE (8u)
-
-#define SSC_FRAME_PIN       GPIO_PINS_6
-#define SSC_FRAME_SOURCE    GPIO_PINS_SOURCE6
-#define SSC_CLK_PIN         GPIO_PINS_7
-#define SSC_CLK_SOURCE      GPIO_PINS_SOURCE7
-#define SSC_DOUT_PIN        GPIO_PINS_8
-#define SSC_DOUT_SOURCE     GPIO_PINS_SOURCE8
-#define SSC_DIN_PIN         GPIO_PINS_9
-#define SSC_DIN_SOURCE      GPIO_PINS_SOURCE9
-
-#define CMD_SCK_GPIO        GPIOC
-#define CMD_SCK_PIN         GPIO_PINS_10
-#define CMD_SCK_SOURCE      GPIO_PINS_SOURCE10
-#define CMD_MISO_GPIO       GPIOC
-#define CMD_MISO_PIN        GPIO_PINS_11
-#define CMD_MISO_SOURCE     GPIO_PINS_SOURCE11
-#define CMD_MOSI_GPIO       GPIOC
-#define CMD_MOSI_PIN        GPIO_PINS_12
-#define CMD_MOSI_SOURCE     GPIO_PINS_SOURCE12
-#define CMD_CS_GPIO         GPIOA
-#define CMD_CS_PIN          GPIO_PINS_15
-
-#define FPGA_SWITCH_GPIO    GPIOB
-#define FPGA_SWITCH_PIN     GPIO_PINS_5
 
 #define SSC_CAPTURE_BYTES   4096
 /* Upper bound for the byte-at-a-time transceive capture loop. The caller's
@@ -70,54 +52,10 @@ static uint16_t ssc_dma_total_units;
  * default and runtime calibration; 0x800 is the FPGA reset value. */
 static uint16_t hf_pwm_duty = 0x800;
 
-static void fpga_switch_init(void) {
-    gpio_init_type init;
-
-    crm_periph_clock_enable(CRM_GPIOB_PERIPH_CLOCK, TRUE);
-    gpio_default_para_init(&init);
-    init.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
-    init.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
-    init.gpio_mode = GPIO_MODE_OUTPUT;
-    init.gpio_pull = GPIO_PULL_NONE;
-    init.gpio_pins = FPGA_SWITCH_PIN;
-    gpio_init(FPGA_SWITCH_GPIO, &init);
-    gpio_bits_set(FPGA_SWITCH_GPIO, FPGA_SWITCH_PIN); /* HF */
-}
-
-static void ssc_gpio_init(void) {
-    gpio_init_type init;
-
-    crm_periph_clock_enable(CRM_GPIOB_PERIPH_CLOCK, TRUE);
-
-    gpio_default_para_init(&init);
-    init.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
-    init.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
-    init.gpio_mode = GPIO_MODE_MUX;
-    init.gpio_pull = GPIO_PULL_DOWN;
-
-    init.gpio_pins = SSC_FRAME_PIN;
-    gpio_init(GPIOB, &init);
-    gpio_pin_mux_config(GPIOB, SSC_FRAME_SOURCE, GPIO_MUX_6);
-
-    init.gpio_pins = SSC_CLK_PIN;
-    gpio_init(GPIOB, &init);
-    gpio_pin_mux_config(GPIOB, SSC_CLK_SOURCE, GPIO_MUX_6);
-
-    init.gpio_pins = SSC_DOUT_PIN;
-    gpio_init(GPIOB, &init);
-    gpio_pin_mux_config(GPIOB, SSC_DOUT_SOURCE, GPIO_MUX_6);
-
-    init.gpio_pull = GPIO_PULL_UP;
-    init.gpio_pins = SSC_DIN_PIN;
-    gpio_init(GPIOB, &init);
-    gpio_pin_mux_config(GPIOB, SSC_DIN_SOURCE, GPIO_MUX_6);
-}
-
 static void ssc_init(uint8_t width) {
     spi_init_type init;
 
     crm_periph_clock_enable(SSC_SPI_CLOCK, TRUE);
-    ssc_gpio_init();
 
     spi_default_para_init(&init);
     init.transmission_mode = SPI_TRANSMIT_FULL_DUPLEX;
@@ -134,36 +72,6 @@ static void ssc_init(uint8_t width) {
     /* FeliCa and the sniffer both deliver LSB-first samples. */
     SSC_SPI->ctrl1_bit.ltf = SPI_FIRST_BIT_LSB;
     SSC_SPI->ctrl1_bit.spien = TRUE;
-}
-
-static void cmd_gpio_init(void) {
-    gpio_init_type init;
-
-    crm_periph_clock_enable(CRM_GPIOA_PERIPH_CLOCK, TRUE);
-    crm_periph_clock_enable(CRM_GPIOC_PERIPH_CLOCK, TRUE);
-
-    gpio_default_para_init(&init);
-    init.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
-    init.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
-    init.gpio_mode = GPIO_MODE_MUX;
-    init.gpio_pull = GPIO_PULL_NONE;
-
-    init.gpio_pins = CMD_SCK_PIN;
-    gpio_init(CMD_SCK_GPIO, &init);
-    gpio_pin_mux_config(CMD_SCK_GPIO, CMD_SCK_SOURCE, GPIO_MUX_6);
-
-    init.gpio_pins = CMD_MISO_PIN;
-    gpio_init(CMD_MISO_GPIO, &init);
-    gpio_pin_mux_config(CMD_MISO_GPIO, CMD_MISO_SOURCE, GPIO_MUX_6);
-
-    init.gpio_pins = CMD_MOSI_PIN;
-    gpio_init(CMD_MOSI_GPIO, &init);
-    gpio_pin_mux_config(CMD_MOSI_GPIO, CMD_MOSI_SOURCE, GPIO_MUX_6);
-
-    init.gpio_mode = GPIO_MODE_OUTPUT;
-    init.gpio_pins = CMD_CS_PIN;
-    gpio_init(CMD_CS_GPIO, &init);
-    gpio_bits_set(CMD_CS_GPIO, CMD_CS_PIN);
 }
 
 static void cmd_spi_init(void) {
@@ -273,8 +181,7 @@ static int hf_setup(void) {
         return -1;
     }
 
-    fpga_switch_init();
-    cmd_gpio_init();
+    board_fpga_pins_init();
     cmd_spi_init();
     ssc_init(1);
     cmd_send(FPGA_CMD_SET_PWR_PWM_LOW_COUNT, hf_pwm_duty);
@@ -476,8 +383,7 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
         return -1;
     }
 
-    fpga_switch_init();
-    cmd_gpio_init();
+    board_fpga_pins_init();
     cmd_spi_init();
     ssc_init(width);
 
