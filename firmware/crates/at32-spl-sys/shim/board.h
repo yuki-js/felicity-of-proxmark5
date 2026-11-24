@@ -16,6 +16,9 @@ int board_button_pressed(void);
 /* Ask the PM5 bootrom to enter flash mode on the next boot. Does not return. */
 void board_reboot_to_bootloader(void);
 
+/* Release the PM5 power latch. Does not return. */
+void board_power_off(void);
+
 /* Rough busy-wait delay for the board clock. */
 void board_delay_ms(uint32_t ms);
 

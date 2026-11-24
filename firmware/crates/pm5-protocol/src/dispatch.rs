@@ -16,6 +16,8 @@ pub enum Dispatch {
     Reply(Frame),
     /// Encode and write this response, then reset into the bootrom.
     ReplyThenReboot(Frame),
+    /// Encode and write this response, then release the power latch.
+    ReplyThenPowerOff(Frame),
     /// Read the Gowin FPGA identification and reply with `FPGA_INFO`.
     FpgaInfo {
         /// Request sequence number.
@@ -60,6 +62,10 @@ pub fn dispatch(request: &Frame) -> Dispatch {
                     .expect("info response always fits"),
             )
         }
+        Command::PowerOff => Dispatch::ReplyThenPowerOff(
+            Frame::response(Command::PowerOff, request.sequence, &[])
+                .expect("empty response always fits"),
+        ),
         Command::RebootBootloader => Dispatch::ReplyThenReboot(
             Frame::response(Command::RebootBootloader, request.sequence, &[])
                 .expect("empty response always fits"),
@@ -127,6 +133,19 @@ mod tests {
         match dispatch(&request) {
             Dispatch::ReplyThenReboot(response) => {
                 assert_eq!(response.command, Command::RebootBootloader.response());
+            }
+            other => panic!("unexpected dispatch: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn power_off_is_reply_then_power_off() {
+        let request = Frame::request(Command::PowerOff, 15, &[]).unwrap();
+        match dispatch(&request) {
+            Dispatch::ReplyThenPowerOff(response) => {
+                assert_eq!(response.command, Command::PowerOff.response());
+                assert_eq!(response.sequence, 15);
+                assert!(response.payload().is_empty());
             }
             other => panic!("unexpected dispatch: {other:?}"),
         }

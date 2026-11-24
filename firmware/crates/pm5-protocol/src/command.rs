@@ -8,6 +8,8 @@ pub enum Command {
     Ping = 0x01,
     /// Returns the TLV capability payload.
     GetInfo = 0x02,
+    /// Acknowledges, then releases the PM5 power latch.
+    PowerOff = 0x03,
     /// Acknowledges, then resets into the bootrom.
     RebootBootloader = 0x0f,
     /// FeliCa polling. Reserved for the FeliCa stage.
@@ -31,6 +33,7 @@ impl Command {
         Some(match value {
             0x01 => Self::Ping,
             0x02 => Self::GetInfo,
+            0x03 => Self::PowerOff,
             0x0f => Self::RebootBootloader,
             0x10 => Self::FelicaPoll,
             0x20 => Self::Iso14443bReqB,
@@ -54,6 +57,7 @@ mod tests {
     fn response_sets_the_high_bit() {
         assert_eq!(Command::Ping.response(), 0x81);
         assert_eq!(Command::GetInfo.response(), 0x82);
+        assert_eq!(Command::PowerOff.response(), 0x83);
         assert_eq!(Command::RebootBootloader.response(), 0x8f);
     }
 
@@ -61,6 +65,7 @@ mod tests {
     fn from_u8_is_exact() {
         assert_eq!(Command::from_u8(0x01), Some(Command::Ping));
         assert_eq!(Command::from_u8(0x02), Some(Command::GetInfo));
+        assert_eq!(Command::from_u8(0x03), Some(Command::PowerOff));
         assert_eq!(Command::from_u8(0x0f), Some(Command::RebootBootloader));
         assert_eq!(Command::from_u8(0x00), None);
         assert_eq!(Command::from_u8(0x81), None);

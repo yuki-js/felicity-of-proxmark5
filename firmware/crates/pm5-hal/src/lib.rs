@@ -64,6 +64,12 @@ pub trait Reboot {
     fn reboot_to_bootloader(&mut self) -> !;
 }
 
+/// PM5 power control.
+pub trait Power {
+    /// Drives the power latch low and does not return.
+    fn power_off(&mut self) -> !;
+}
+
 /// Gowin FPGA identification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FpgaInfo {

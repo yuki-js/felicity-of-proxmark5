@@ -6,7 +6,7 @@
 
 use at32f4xx_pac as _;
 use panic_halt as _;
-use pm5_hal::{Button, Clock, Felica, Fpga, FpgaInfo, Led, Leds, Reboot, SscCapture, Usb};
+use pm5_hal::{Button, Clock, Felica, Fpga, FpgaInfo, Led, Leds, Power, Reboot, SscCapture, Usb};
 
 pub use cortex_m_rt;
 
@@ -106,6 +106,13 @@ impl Reboot for System {
     }
 }
 
+impl Power for System {
+    fn power_off(&mut self) -> ! {
+        self.all_off();
+        unsafe { at32_spl_sys::board_power_off() }
+    }
+}
+
 impl Button for System {
     fn pressed(&mut self) -> bool {
         unsafe { at32_spl_sys::board_button_pressed() != 0 }
@@ -171,8 +178,8 @@ pub trait Application {
 /// Services exposed to the application.
 ///
 /// The application can read the button, drive all four LEDs, use the USB byte
-/// pipe, wait, and request the bootrom. Holding the button for two seconds
-/// still returns to the bootrom; [`Services::poll`] checks that.
+/// pipe, wait, request the bootrom, and power off. Holding the button for one
+/// second starts the power-off indication; releasing it powers off.
 pub struct Services {
     system: System,
     held_ms: u32,
@@ -183,18 +190,62 @@ impl Services {
         Self { system, held_ms: 0 }
     }
 
-    /// Services the bootrom button. Call this once per main-loop iteration.
+    /// Services the power button. Call this once per main-loop iteration.
     ///
-    /// The application may also read the button with [`Button::pressed`].
+    /// A hold shorter than one second does nothing. At one second the four
+    /// LEDs start blinking. Releasing the button within the next 100 ms powers
+    /// off; pressing it again in that window cancels the power-off. There is
+    /// no firmware bootrom hold here. Use `REBOOT_BOOTLOADER`, the power-up
+    /// button, or the hardware reset to reach the bootrom.
     pub fn poll(&mut self) {
-        if self.system.pressed() {
-            self.held_ms += 10;
-            if self.held_ms >= 2000 {
-                self.system.reboot_to_bootloader();
-            }
-        } else {
+        if !self.system.pressed() {
             self.held_ms = 0;
+            return;
         }
+
+        self.held_ms += 10;
+        if self.held_ms < 1000 {
+            return;
+        }
+
+        /* One second reached. Blink one LED at a time while the button is
+         * held, as the original firmware does. */
+        self.system.all_off();
+        let leds = [Led::A, Led::B, Led::C, Led::D];
+        let mut step = 0usize;
+        while self.system.pressed() {
+            let led = leds[step % leds.len()];
+            self.system.set(led, true);
+            self.system.delay_ms(50);
+            self.system.set(led, false);
+            self.system.delay_ms(50);
+            step += 1;
+        }
+
+        /* Released. Wait 100 ms for switch bounce; a new press cancels. */
+        self.system.all_off();
+        for _ in 0..10 {
+            self.system.delay_ms(10);
+            if self.system.pressed() {
+                self.held_ms = 0;
+                self.restore_status_led();
+                return;
+            }
+        }
+
+        /* Three LED A toggles, then release the power latch. */
+        let mut on = false;
+        for _ in 0..3 {
+            on = !on;
+            self.system.set(Led::A, on);
+            self.system.delay_ms(100);
+        }
+        self.power_off();
+    }
+
+    fn restore_status_led(&mut self) {
+        let connected = self.system.connected();
+        self.system.set(Led::A, connected);
     }
 }
 
@@ -249,6 +300,12 @@ impl Clock for Services {
 impl Reboot for Services {
     fn reboot_to_bootloader(&mut self) -> ! {
         self.system.reboot_to_bootloader()
+    }
+}
+
+impl Power for Services {
+    fn power_off(&mut self) -> ! {
+        self.system.power_off()
     }
 }
 

@@ -65,6 +65,21 @@ func (d *Device) Ping() error {
 	return nil
 }
 
+// PowerOff asks the firmware to release the PM5 power latch.
+//
+// The firmware acknowledges first, waits 100 ms, then powers off. The USB
+// device disappears after the acknowledgement.
+func (d *Device) PowerOff() error {
+	resp, err := d.roundTrip(protocol.CmdPowerOff, nil)
+	if err != nil {
+		return err
+	}
+	if len(resp.Payload) != 0 {
+		return fmt.Errorf("power off: unexpected payload %x", resp.Payload)
+	}
+	return nil
+}
+
 // RebootBootloader asks the firmware to reset into the PM5 bootrom.
 //
 // The firmware acknowledges before resetting, but the CDC device disappears

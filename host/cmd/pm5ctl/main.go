@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe|poll|probe-poll|tx-probe]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe|poll|probe-poll|tx-probe]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -46,6 +46,11 @@ func main() {
 		}
 		fmt.Printf("name=%s build=%s version=0x%08x felica=%t nfcb=%t commands=%v protocols=%v\n",
 			info.Name, info.Build, info.Version, info.Felica, info.NFCB, info.Commands, info.Protocols)
+	case "power-off":
+		if err := d.PowerOff(); err != nil {
+			fail(err)
+		}
+		fmt.Println("power-off command sent; the device will power off")
 	case "fpga-info":
 		info, err := d.FPGAInfo()
 		if err != nil {

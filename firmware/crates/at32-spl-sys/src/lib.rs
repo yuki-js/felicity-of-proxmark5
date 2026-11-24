@@ -20,4 +20,7 @@ unsafe extern "C" {
 
     /// Reset into the PM5 bootrom flash mode. Does not return.
     pub fn board_reboot_to_bootloader() -> !;
+
+    /// Release the PM5 power latch. Does not return.
+    pub fn board_power_off() -> !;
 }

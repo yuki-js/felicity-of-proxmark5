@@ -33,6 +33,7 @@ answered with `0x81`.
 | ---: | ---: | --- | --- | --- |
 | `0x01` | `0x81` | `PING` | empty | implemented |
 | `0x02` | `0x82` | `GET_INFO` | response: TLV | implemented |
+| `0x03` | `0x83` | `POWER_OFF` | empty | implemented |
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty | implemented |
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, state u8, len u16, crc_ok u8, raw_len u8, raw 16, IDm 8, PMm 8 | implemented |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | reserved | reserved |
@@ -65,7 +66,7 @@ Entry types:
 
 The current firmware reports `name=felicity-pm5`, `build=rust`,
 `version=0x00000100`, protocol `0x01` (FeliCa), and commands `0x01`, `0x02`,
-`0x0f`, `0x10`, `0x30`, `0x31`.
+`0x03`, `0x0f`, `0x10`, `0x30`, `0x31`.
 
 The Go host accepts both formats. If the first payload byte is `{`, it
 parses the C reference firmware's JSON:
@@ -77,6 +78,21 @@ parses the C reference firmware's JSON:
 Otherwise it parses the TLV above. Unknown entry types are skipped using
 `len`, so adding capabilities does not break older hosts.
 
+## POWER_OFF
+
+The firmware sends the response, waits 100 ms for the USB stack to hand it to
+the host, then drives the PM5 power latch (`PB0`) low and waits for the power
+to drop. The device disappears from USB.
+
+The button path is local: holding the button for at least one second starts
+the four-LED blink, and releasing it after the 100 ms release check powers
+off. Pressing it again during the release check cancels the power-off. The
+application does not use a button hold for the bootrom.
+
+A PM5 connected to USB may stay powered after `PB0` goes low because USB VBUS
+is also a power-on trigger. Verify this on the actual hardware. The button
+power-off is the original PM5 behavior.
+
 ## REBOOT_BOOTLOADER
 
 The firmware sends the response, waits for the USB stack to hand it to the
@@ -85,7 +101,8 @@ The USB CDC device re-enumerates as the bootrom (`9ac4:4b8f proxmark3`), so
 the current transport is expected to close. The next connection uses the
 bootrom's OLD flashing protocol.
 
-A 2-second button hold in the application has the same effect.
+The bootrom is also entered by holding the button during power-up, or by the
+3-second boot window and the USB-error loop before the application starts.
 
 ## FPGA and FeliCa commands
 

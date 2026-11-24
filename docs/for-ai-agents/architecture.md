@@ -23,7 +23,10 @@ The project owner has decided:
   must not see the reset vector, power latch, clock setup, USB enumeration,
   boot window, or bootrom mechanism.
 - The application must still be able to use the hardware services it needs:
-  USB bytes, the four LEDs, the button, time, and the reboot request.
+  USB bytes, the four LEDs, the button, time, the reboot request, and the
+  power-off request.
+- The application button is power-off only: hold for one second, release.
+  The bootrom is entered with `REBOOT_BOOTLOADER` or the power-up button.
 
 ## Layers
 
@@ -34,9 +37,9 @@ host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch, payloads
       |
 application (pm5-app)        FelicityApp, command loop, FeliCa parser use
       |
-services (pm5-system)        boot, USB, LEDs, button, clock, reboot, FPGA, FeliCa
+services (pm5-system)        boot, USB, LEDs, button, clock, reboot, power, FPGA, FeliCa
       |
-HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Fpga, Felica
+HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Power, Fpga, Felica
       |
 system crates                at32-spl-sys, at32-usb-sys, pm5-fpga-sys
       |
@@ -119,8 +122,11 @@ type.
 Before the application starts, the system owns LED A: it blinks during the
 recovery window and blinks the USB status on failure. After `run` starts,
 the application owns all four LEDs. The current application mirrors the USB
-configured state onto LED A. The system continues to poll the button for the
-2-second bootrom escape; the application may also read the same button.
+configured state onto LED A. The system polls the button for the one-second
+power-off: at one second the four LEDs blink, and releasing the button powers
+off. There is no application-level button hold for the bootrom. The bootrom
+is entered with `REBOOT_BOOTLOADER`, the power-up button, the 3-second boot
+window, or the USB-error loop.
 
 ## Application API
 
@@ -131,15 +137,17 @@ configured state onto LED A. The system continues to poll the button for the
 - `Button`: `pressed`.
 - `Clock`: `delay_ms`.
 - `Reboot`: `reboot_to_bootloader`.
+- `Power`: `power_off`.
 - `Fpga`: `fpga_info` (loads the bitstream if needed) and `ssc_test`.
 - `Felica`: `felica_capture`, which sends one polling request and returns
   the raw SSC window. The application parses it with `pm5-felica`; the system
   does not depend on the parser.
 
-`Services::poll` services the system-owned bootrom escape. The application
-should call it once per main-loop iteration. Holding the button for two
-seconds returns to the bootrom even if the application is stuck in its own
-loop, as long as it keeps calling `poll`.
+`Services::poll` services the system-owned button. The application should
+call it once per main-loop iteration. Holding the button for one second
+starts the four-LED blink, and releasing it powers off. A new press during
+the 100 ms release check cancels the power-off. The application does not use
+the button for the bootrom.
 
 The application does not see the USB device stack, the boot window, the
 power latch, or the C shims.
@@ -166,6 +174,9 @@ works with both the C and Rust images during the transition.
   a byte-aligned stream, bit-shifted streams, both polarities, false syncs,
   and CRC failures. The stream is bit-reversed relative to the decoded frame
   because the FPGA emits the demodulated bits LSB first.
+- `POWER_OFF` dispatch is tested on the host. The actual power cut is not
+  exercised on the active PM5 because it removes the USB device; verify it
+  separately with the button and the host command.
 - The FPGA/SSC path is tested on the target with `fpga-info`, `ssc-test`
   (FeliCa, sniff, probe, poll, probe-poll, tx-probe), and `felica-poll`.
 - `ssc-test poll` reports the raw SSC window. `ssc-test probe-poll` reports
@@ -231,9 +242,11 @@ add risk without helping the card protocols.
    `REBOOT_BOOTLOADER`. Done.
 6. Implement `FPGA_INFO` and `FPGA_SSC_TEST`: FPGA bitstream load, JTAG
    IDCODE/USERCODE, SSC/DMA capture. Done and verified on the PM5.
-7. Implement `FELICA_POLL` and the FeliCa frame parser. The parser and command
+7. Implement `POWER_OFF` and the one-second button power-off. The code is
+   done. The actual power cut has not been exercised on the active PM5 yet.
+8. Implement `FELICA_POLL` and the FeliCa frame parser. The parser and command
    path are done and host-tested. The current PM5 session has not seen a card
    response yet; verify the card position and the HF antenna connection.
-8. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
-9. Delete `reference/oldfirmware/` only after the Rust firmware has been
-   stable on the real PM5.
+9. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+10. Delete `reference/oldfirmware/` only after the Rust firmware has been
+    stable on the real PM5.

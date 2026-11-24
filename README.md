@@ -42,7 +42,7 @@ tools/rcs380/              RC-S380 diagnostic CLI (Rust, crates.io felica)
 The Rust firmware now:
 
 - Enumerates as `9ac4:4b8f PM5 Felicity` over USB CDC.
-- Answers `PING`, TLV `GET_INFO`, and `REBOOT_BOOTLOADER`.
+- Answers `PING`, TLV `GET_INFO`, `POWER_OFF`, and `REBOOT_BOOTLOADER`.
 - Loads the 221 KB PM5 FPGA bitstream over Gowin JTAG.
 - Answers `FPGA_INFO` with the Gowin IDCODE, USERCODE, and status.
 - Runs `FPGA_SSC_TEST` in FeliCa, sniff, probe, poll, probe-poll, and tx-probe
@@ -50,6 +50,9 @@ The Rust firmware now:
 - Implements `FELICA_POLL`: it sends the 212 kbps polling request, captures
   the raw SSC window, and parses it in Rust with the `pm5-felica` state
   machine.
+- Powers off when the application button is held for one second and
+  released, or when the host sends `POWER_OFF`. The application no longer
+  uses a button hold to enter the bootrom.
 - Keeps the boot sequence in `pm5-system`. `pm5-app` is a library, and
   `pm5-firmware` is the final image that names the application.
 
@@ -88,8 +91,13 @@ go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 fpga-info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test probe
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test tx-probe
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 felica-poll
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 power-off
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
 ```
+
+`power-off` intentionally removes the USB device. Use it only when you are
+ready to power the PM5 on again. The application button also powers off: hold
+it for one second until the four LEDs blink, then release.
 
 ## Next
 

@@ -33,6 +33,7 @@ type Command uint8
 const (
 	CmdPing             Command = 0x01
 	CmdGetInfo          Command = 0x02
+	CmdPowerOff         Command = 0x03
 	CmdRebootBootloader Command = 0x0f
 	CmdFelicaPoll       Command = 0x10
 	CmdISO14443BReqB    Command = 0x20

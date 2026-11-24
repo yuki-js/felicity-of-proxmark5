@@ -57,7 +57,7 @@ pm5_system::entry!(FelicityApp::new());
 ```
 
 The application sees `Services`: USB bytes, all four LEDs, the button, time,
-reboot, FPGA access, and the FeliCa capture. The FPGA bitstream is loaded on
+reboot, power-off, FPGA access, and the FeliCa capture. The FPGA bitstream is loaded on
 first use; `FPGA_INFO` reads the Gowin IDCODE, USERCODE, and status.
 
 ## Build
@@ -79,9 +79,10 @@ This runs the host-side `pm5-felica` and `pm5-protocol` tests.
 
 ## Flash and diagnostics
 
-Use `pm5flash` through the PM5 bootrom. The running application returns to
-the bootrom on `REBOOT_BOOTLOADER`, or on a 2-second button hold. The bootrom
-also accepts a button hold during power-up.
+Use `pm5flash` through the PM5 bootrom. The application returns to the
+bootrom on `REBOOT_BOOTLOADER`. Holding the application button for one second
+starts the four-LED blink; releasing it powers off. The bootrom also accepts a
+button hold during power-up.
 
 After flashing:
 
@@ -95,6 +96,7 @@ pm5ctl ssc-test poll
 pm5ctl ssc-test probe-poll
 pm5ctl ssc-test tx-probe
 pm5ctl felica-poll
+pm5ctl power-off   # deliberately cuts power; use only when ready to power on again
 ```
 
 `ssc-test poll` sends one FeliCa poll and returns the raw SSC window.
@@ -107,8 +109,11 @@ bits".
 ## Status
 
 The host and firmware paths are implemented and the FeliCa parser passes the
-captured-card tests. On the current PM5 session, `FPGA_INFO` and all SSC test
-modes run. `ssc-test tx-probe` shows a modulated envelope while the poll is
+captured-card tests. `POWER_OFF` and the one-second button power-off are
+implemented. The actual power cut has not been exercised on the active PM5
+because it intentionally removes the USB device. Verify it separately.
+
+On the current PM5 session, `FPGA_INFO` and all SSC test modes run. `ssc-test tx-probe` shows a modulated envelope while the poll is
 transmitted, so the reader path is driving the field. `ssc-test poll` returns
 512 zero bytes after the poll, and `ssc-test probe-poll` shows a steady
 envelope with a spread of about 5, so the card is not answering. Check the

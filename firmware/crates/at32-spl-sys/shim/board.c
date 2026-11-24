@@ -141,6 +141,16 @@ int board_button_pressed(void) {
     return gpio_input_data_bit_read(BUTTON_GPIO, BUTTON_PIN) == SET;
 }
 
+void board_power_off(void) {
+    /* LEDs are active low. */
+    gpio_bits_set(LED_GPIO, LED_PINS);
+    __disable_irq();
+    gpio_bits_reset(POWER_GPIO, POWER_PIN);
+    for (;;) {
+        __WFI();
+    }
+}
+
 void board_delay_ms(uint32_t ms) {
     while (ms--) {
         for (volatile uint32_t i = 0; i < 72000; i++) {
