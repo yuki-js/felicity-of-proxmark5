@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -88,6 +88,8 @@ func main() {
 				mode = 1
 			case "probe":
 				mode = 2
+			case "listen":
+				mode = 3
 			default:
 				flag.Usage()
 				os.Exit(2)

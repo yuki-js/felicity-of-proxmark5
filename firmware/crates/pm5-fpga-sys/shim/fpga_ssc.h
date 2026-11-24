@@ -7,6 +7,7 @@ enum {
     PM5_FPGA_SSC_HF_READER = 0,
     PM5_FPGA_SSC_SNIFF = 1,
     PM5_FPGA_SSC_PROBE = 2,
+    PM5_FPGA_SSC_LISTEN = 3,
 };
 
 /* Load the FPGA bitstream and configure the HF pins, command SPI, and SSC.

@@ -403,6 +403,11 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
         conf_word = FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
                     FPGA_HF_ISO18092_FLAG_NOMOD | FPGA_HF_ISO18092_FLAG_PROBE;
         wait_ms = 100;
+    } else if (mode == PM5_FPGA_SSC_LISTEN) {
+        /* Target mode: no reader field, modulation disabled, demodulate the
+         * external reader's field. */
+        conf_word = FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_NOMOD;
+        wait_ms = 20;
     } else {
         conf_word = FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER | FPGA_HF_ISO18092_FLAG_NOMOD;
         wait_ms = 20;
@@ -427,6 +432,16 @@ int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
 
     if (mode == PM5_FPGA_SSC_SNIFF && ssc_dma_total_units > 0) {
         sample_offset = sniffer_window_offset(buf, ssc_dma_total_units);
+        if (sample_offset + sample_len > sizeof(buf)) {
+            sample_offset = (uint16_t)(sizeof(buf) - sample_len);
+        }
+    } else if (mode == PM5_FPGA_SSC_LISTEN) {
+        for (uint16_t i = 0; i < sizeof(buf); i++) {
+            if (buf[i] != 0) {
+                sample_offset = i;
+                break;
+            }
+        }
         if (sample_offset + sample_len > sizeof(buf)) {
             sample_offset = (uint16_t)(sizeof(buf) - sample_len);
         }

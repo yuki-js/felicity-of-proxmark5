@@ -99,13 +99,16 @@ pm5ctl fpga-info
 pm5ctl ssc-test felica
 pm5ctl ssc-test sniff
 pm5ctl ssc-test probe
+pm5ctl ssc-test listen
 pm5ctl felica-poll
 pm5ctl power-off   # deliberately cuts power; use only when ready to power on again
 ```
 
 `ssc-test felica` is the HF reader/listen mode without a poll. `ssc-test sniff`
-and `ssc-test probe` are the passive and envelope diagnostics. `felica-poll`
-builds the polling request in the application and parses the reply.
+and `ssc-test probe` are the passive and envelope diagnostics. `ssc-test
+listen` puts the FPGA in ISO18092 target mode without a reader field and
+captures the external reader's polling request. `felica-poll` builds the
+polling request in the application and parses the reply.
 
 ## Status
 

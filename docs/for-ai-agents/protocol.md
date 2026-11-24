@@ -118,6 +118,8 @@ from the SSC/DMA path:
 - mode 0: HF reader/listen without a poll, 8-bit SSC
 - mode 1: HF sniff, 16-bit SSC
 - mode 2: ISO18092 envelope probe, 8-bit SSC
+- mode 3: ISO18092 target listen, 8-bit SSC. No reader field; the FPGA
+  demodulates an external reader's field.
 
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
 The FPGA mode is turned off before the response is sent.
