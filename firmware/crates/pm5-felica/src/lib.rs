@@ -20,6 +20,11 @@ pub const CMD_POLLING: u8 = 0x00;
 pub const RES_POLLING: u8 = 0x01;
 /// A FeliCa polling response is 22 bytes: sync 2, length 1, data 17, CRC 2.
 pub const POLL_RESPONSE_LEN: usize = 22;
+/// A polling frame is sync 2, length 1, command 1, data 4, CRC 2.
+pub const POLL_FRAME_LEN: usize = 10;
+/// The reader sends six preamble bytes, the polling frame, and two trailing
+/// zero bytes.
+pub const POLL_REQUEST_LEN: usize = 18;
 /// Number of raw SSC bytes kept for diagnostics.
 pub const RAW_DIAG_LEN: usize = 16;
 
@@ -114,6 +119,33 @@ pub fn crc16_xmodem(data: &[u8]) -> u16 {
         }
     }
     crc
+}
+
+/// Builds the 10-byte FeliCa polling frame for `system_code`.
+///
+/// The length byte, command, system code, request code, timeslot, and CRC are
+/// included. The caller adds the preamble and trailing zeros with
+/// [`poll_request`] or sends this frame directly.
+pub fn poll_frame(system_code: u16, timeslot: u8) -> [u8; POLL_FRAME_LEN] {
+    let mut frame = [0u8; POLL_FRAME_LEN];
+    frame[0] = 0xb2;
+    frame[1] = 0x4d;
+    frame[2] = 0x06;
+    frame[3] = CMD_POLLING;
+    frame[4..6].copy_from_slice(&system_code.to_be_bytes());
+    frame[6] = 0x00;
+    frame[7] = timeslot;
+    let crc = crc16_xmodem(&frame[2..8]);
+    frame[8..10].copy_from_slice(&crc.to_be_bytes());
+    frame
+}
+
+/// Builds the complete reader request: six `0x00` preamble bytes, the
+/// polling frame, and two trailing `0x00` bytes.
+pub fn poll_request(system_code: u16, timeslot: u8) -> [u8; POLL_REQUEST_LEN] {
+    let mut request = [0u8; POLL_REQUEST_LEN];
+    request[6..16].copy_from_slice(&poll_frame(system_code, timeslot));
+    request
 }
 
 /// Streaming FeliCa frame parser.
@@ -379,6 +411,17 @@ mod tests {
     #[test]
     fn crc_covers_length_data_and_crc() {
         assert_eq!(crc16_xmodem(&GOLDEN[2..]), 0);
+    }
+
+    #[test]
+    fn poll_request_matches_the_wire() {
+        assert_eq!(
+            poll_request(0xffff, 0),
+            [
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xb2, 0x4d, 0x06, 0x00, 0xff, 0xff, 0x00, 0x00,
+                0x09, 0x21, 0x00, 0x00,
+            ]
+        );
     }
 
     #[test]

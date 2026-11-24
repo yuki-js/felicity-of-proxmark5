@@ -62,22 +62,6 @@
 
 static uint16_t ssc_dma_total_units;
 
-static uint16_t crc16_xmodem(const uint8_t *data, size_t len) {
-    uint16_t crc = 0;
-
-    for (size_t i = 0; i < len; i++) {
-        crc ^= (uint16_t)data[i] << 8;
-        for (int bit = 0; bit < 8; bit++) {
-            if (crc & 0x8000) {
-                crc = (uint16_t)((crc << 1) ^ 0x1021);
-            } else {
-                crc = (uint16_t)(crc << 1);
-            }
-        }
-    }
-    return crc;
-}
-
 static void fpga_switch_init(void) {
     gpio_init_type init;
 
@@ -276,11 +260,7 @@ static int ssc_tx_byte(uint8_t value) {
     return -1;
 }
 
-static int felica_poll_start(uint16_t system_code, uint16_t poll_conf,
-                             uint16_t listen_conf) {
-    uint8_t poll[10] = {0xb2, 0x4d, 0x06, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00};
-    uint16_t crc;
-
+static int hf_setup(void) {
     if (fpga_load() != 0) {
         return -1;
     }
@@ -289,122 +269,79 @@ static int felica_poll_start(uint16_t system_code, uint16_t poll_conf,
     cmd_gpio_init();
     cmd_spi_init();
     ssc_init(1);
+    return 0;
+}
 
-    /* Field on without modulation while the card powers up. */
+int fpga_hf_init(void) {
+    return hf_setup();
+}
+
+int fpga_hf_field_on(void) {
+    if (hf_setup() != 0) {
+        return -1;
+    }
+
+    /* Field on without modulation while the card powers up. The caller waits
+     * for the card startup time before starting the transaction. */
     cmd_send(FPGA_CMD_SET_CONFREG,
              FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
                  FPGA_HF_ISO18092_FLAG_NOMOD);
-    board_delay_ms(100);
     ssc_clock_start();
+    return 0;
+}
 
-    /* The upstream reader writes the configuration word again immediately
-     * before a transfer. This resets the FPGA's modulation/preamble state. */
-    cmd_send(FPGA_CMD_SET_CONFREG, poll_conf);
+int fpga_hf_transceive(const uint8_t *tx, uint16_t tx_len, uint8_t *rx,
+                       uint16_t max_len, uint16_t *out_len) {
+    uint16_t captured = 0;
 
-    /* Start the preamble on an SSC byte boundary, as the upstream reader
-     * does, so the FPGA does not sample a partially shifted first byte. */
+    if (out_len != 0) {
+        *out_len = 0;
+    }
+    if (tx == 0 || tx_len == 0 || rx == 0 || max_len == 0) {
+        return -1;
+    }
+
+    /* The caller supplies the full ISO18092 request, including preamble and
+     * trailing bytes. This function only moves the bytes through the SSC. */
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER);
+
     {
         uint32_t target = (ssc_clock_get() & ~7u) + 8;
         for (uint32_t i = 0; i < 1000000 && ssc_clock_get() < target; i++) {
         }
     }
 
-    poll[4] = (uint8_t)(system_code >> 8);
-    poll[5] = (uint8_t)system_code;
-    poll[6] = 0x00;
-    poll[7] = 0x00;
-    crc = crc16_xmodem(poll + 2, 6);
-    poll[8] = (uint8_t)(crc >> 8);
-    poll[9] = (uint8_t)(crc & 0xff);
-
-    for (int i = 0; i < 6; i++) {
-        if (ssc_tx_byte(0x00) != 0) {
-            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-            return -1;
-        }
-    }
-    for (int i = 0; i < (int)sizeof(poll); i++) {
-        if (ssc_tx_byte(poll[i]) != 0) {
-            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-            return -1;
-        }
-    }
-    /* Two trailing zeros give the FPGA time to finish the last frame byte
-     * before the configuration word switches from modulation to listening. */
-    for (int i = 0; i < 2; i++) {
-        if (ssc_tx_byte(0x00) != 0) {
+    for (uint16_t i = 0; i < tx_len; i++) {
+        if (ssc_tx_byte(tx[i]) != 0) {
             cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
             return -1;
         }
     }
 
-    cmd_send(FPGA_CMD_SET_CONFREG, listen_conf);
+    cmd_send(FPGA_CMD_SET_CONFREG,
+             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
+                 FPGA_HF_ISO18092_FLAG_NOMOD);
 
     if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0) {
         (void)SSC_SPI->dt;
     }
 
-    return 0;
-}
-
-static void capture_ssc(uint8_t *buf, uint16_t max_len, uint16_t *out_len) {
-    uint16_t captured = 0;
-
-    /* Keep the whole window, including the leading zeros, so the Rust parser
-     * can skip them and so a diagnostic capture can report where the first
-     * non-zero sample appeared. At the SSC byte rate this window covers more
-     * than the FeliCa polling response time. */
     for (uint32_t i = 0; i < 10000000 && captured < max_len; i++) {
         if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) == 0) {
             continue;
         }
-        buf[captured++] = (uint8_t)SSC_SPI->dt;
+        rx[captured++] = (uint8_t)SSC_SPI->dt;
     }
 
     if (out_len != 0) {
         *out_len = captured;
     }
-}
-
-int fpga_felica_capture(uint16_t system_code, uint8_t *buf, uint16_t max_len,
-                        uint16_t *out_len) {
-    if (out_len != 0) {
-        *out_len = 0;
-    }
-    if (buf == 0 || max_len == 0) {
-        return -1;
-    }
-    if (felica_poll_start(system_code,
-                          FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER,
-                          FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
-                              FPGA_HF_ISO18092_FLAG_NOMOD) != 0) {
-        return -1;
-    }
-
-    capture_ssc(buf, max_len, out_len);
-    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
     return 0;
 }
 
-int fpga_felica_probe_capture(uint16_t system_code, uint8_t *buf, uint16_t max_len,
-                              uint16_t *out_len) {
-    if (out_len != 0) {
-        *out_len = 0;
-    }
-    if (buf == 0 || max_len == 0) {
-        return -1;
-    }
-    if (felica_poll_start(system_code,
-                          FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
-                              FPGA_HF_ISO18092_FLAG_PROBE,
-                          FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
-                              FPGA_HF_ISO18092_FLAG_NOMOD | FPGA_HF_ISO18092_FLAG_PROBE) != 0) {
-        return -1;
-    }
-
-    capture_ssc(buf, max_len, out_len);
+void fpga_hf_field_off(void) {
     cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-    return 0;
 }
 
 static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
@@ -437,180 +374,9 @@ static uint16_t sniffer_window_offset(const uint8_t *buf, uint16_t units) {
     return 0;
 }
 
-static void drain_ssc_rx(uint8_t *buf, uint16_t max_len, uint16_t *captured) {
-    while ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) != 0 && *captured < max_len) {
-        buf[(*captured)++] = (uint8_t)SSC_SPI->dt;
-    }
-}
-
-int fpga_felica_tx_probe(uint16_t system_code, uint8_t *buf, uint16_t max_len,
-                         uint16_t *out_len) {
-    uint8_t poll[10] = {0xb2, 0x4d, 0x06, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00};
-    uint16_t crc;
-    uint16_t captured = 0;
-
-    if (out_len != 0) {
-        *out_len = 0;
-    }
-    if (buf == 0 || max_len == 0) {
-        return -1;
-    }
-    if (fpga_load() != 0) {
-        return -1;
-    }
-
-    fpga_switch_init();
-    cmd_gpio_init();
-    cmd_spi_init();
-    ssc_init(1);
-
-    cmd_send(FPGA_CMD_SET_CONFREG,
-             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
-                 FPGA_HF_ISO18092_FLAG_NOMOD);
-    board_delay_ms(100);
-    ssc_clock_start();
-    cmd_send(FPGA_CMD_SET_CONFREG,
-             FPGA_MAJOR_MODE_HF_ISO18092 | FPGA_HF_ISO18092_FLAG_READER |
-                 FPGA_HF_ISO18092_FLAG_PROBE);
-
-    {
-        uint32_t target = (ssc_clock_get() & ~7u) + 8;
-        for (uint32_t i = 0; i < 1000000 && ssc_clock_get() < target; i++) {
-        }
-    }
-
-    poll[4] = (uint8_t)(system_code >> 8);
-    poll[5] = (uint8_t)system_code;
-    poll[6] = 0x00;
-    poll[7] = 0x00;
-    crc = crc16_xmodem(poll + 2, 6);
-    poll[8] = (uint8_t)(crc >> 8);
-    poll[9] = (uint8_t)(crc & 0xff);
-
-    for (int i = 0; i < 6; i++) {
-        if (ssc_tx_byte(0x00) != 0) {
-            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-            return -1;
-        }
-        drain_ssc_rx(buf, max_len, &captured);
-    }
-    for (int i = 0; i < (int)sizeof(poll); i++) {
-        if (ssc_tx_byte(poll[i]) != 0) {
-            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-            return -1;
-        }
-        drain_ssc_rx(buf, max_len, &captured);
-    }
-    for (int i = 0; i < 2; i++) {
-        if (ssc_tx_byte(0x00) != 0) {
-            cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-            return -1;
-        }
-        drain_ssc_rx(buf, max_len, &captured);
-    }
-
-    for (uint32_t i = 0; i < 100000 && captured < max_len; i++) {
-        drain_ssc_rx(buf, max_len, &captured);
-    }
-
-    cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
-    if (out_len != 0) {
-        *out_len = captured;
-    }
-    return 0;
-}
-
-static uint16_t max_change_offset(const uint8_t *buf, uint16_t len) {
-    uint32_t sum = 0;
-    uint8_t average;
-    uint16_t best = 0;
-    int best_delta = -1;
-
-    if (len <= 16) {
-        return 0;
-    }
-    for (uint16_t i = 16; i < len; i++) {
-        sum += buf[i];
-    }
-    average = (uint8_t)(sum / (len - 16));
-    best = 16;
-    for (uint16_t i = 16; i < len; i++) {
-        int delta = buf[i] > average ? buf[i] - average : average - buf[i];
-        if (delta > best_delta) {
-            best_delta = delta;
-            best = i;
-        }
-    }
-    return best > 24 ? (uint16_t)(best - 8) : 16;
-}
-
 int fpga_ssc_test(uint8_t mode, uint16_t *captured, uint16_t *remaining,
                   uint8_t *sample, uint16_t sample_len) {
     uint8_t buf[SSC_CAPTURE_BYTES];
-
-    if (mode == PM5_FPGA_SSC_POLL_PROBE) {
-        uint8_t raw[512];
-        uint16_t len = 0;
-        uint16_t offset;
-
-        if (fpga_felica_probe_capture(0xffff, raw, sizeof(raw), &len) != 0) {
-            return -1;
-        }
-        offset = max_change_offset(raw, len);
-        *captured = len;
-        *remaining = offset;
-        memset(sample, 0, sample_len);
-        if (offset < len && sample_len > 0) {
-            uint16_t n = (uint16_t)(len - offset);
-            if (n > sample_len) {
-                n = sample_len;
-            }
-            memcpy(sample, raw + offset, n);
-        }
-        return 0;
-    }
-
-    if (mode == PM5_FPGA_SSC_TX_PROBE) {
-        uint8_t raw[512];
-        uint16_t len = 0;
-
-        if (fpga_felica_tx_probe(0xffff, raw, sizeof(raw), &len) != 0) {
-            return -1;
-        }
-        *captured = len;
-        *remaining = 0;
-        memset(sample, 0, sample_len);
-        if (len > 0 && sample_len > 0) {
-            uint16_t n = len > sample_len ? sample_len : len;
-            memcpy(sample, raw, n);
-        }
-        return 0;
-    }
-
-    if (mode == PM5_FPGA_SSC_POLL) {
-        uint8_t raw[512];
-        uint16_t len = 0;
-        uint16_t first = 0;
-
-        if (fpga_felica_capture(0xffff, raw, sizeof(raw), &len) != 0) {
-            return -1;
-        }
-        while (first < len && raw[first] == 0) {
-            first++;
-        }
-        *captured = len;
-        *remaining = first;
-        memset(sample, 0, sample_len);
-        if (first < len && sample_len > 0) {
-            uint16_t n = (uint16_t)(len - first);
-            if (n > sample_len) {
-                n = sample_len;
-            }
-            memcpy(sample, raw + first, n);
-        }
-        return 0;
-    }
-
     uint8_t width = mode == PM5_FPGA_SSC_SNIFF ? 2 : 1;
     uint16_t remaining_units;
     uint16_t conf_word;

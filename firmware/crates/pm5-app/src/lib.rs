@@ -4,7 +4,7 @@
 //! This crate is a library. The board image crate (`pm5-firmware`) owns the
 //! reset entry, the linker script, and the final flashable binary.
 
-use pm5_hal::{Clock, Felica, Fpga, Led, Leds, Power, Reboot, Usb};
+use pm5_hal::{Clock, Fpga, Iso18092, Led, Leds, Power, Reboot, Usb};
 use pm5_protocol::{
     Command, Decoder, Dispatch, Frame, dispatch, encode_felica_poll, encode_fpga_info,
     encode_fpga_ssc,
@@ -107,9 +107,17 @@ impl Application for FelicityApp {
                             sequence,
                             system_code,
                         } => {
-                            let result = match services.felica_capture(system_code, raw) {
-                                Some(len) => pm5_felica::parse_poll(&raw[..len]),
-                                None => pm5_felica::PollResult::hardware_error(),
+                            let request = pm5_felica::poll_request(system_code, 0);
+                            let result = if services.field_on() {
+                                services.delay_ms(100);
+                                let captured = services.transceive(&request, raw);
+                                services.field_off();
+                                match captured {
+                                    Some(len) => pm5_felica::parse_poll(&raw[..len]),
+                                    None => pm5_felica::PollResult::hardware_error(),
+                                }
+                            } else {
+                                pm5_felica::PollResult::hardware_error()
                             };
                             let payload = encode_felica_poll(
                                 result.status,

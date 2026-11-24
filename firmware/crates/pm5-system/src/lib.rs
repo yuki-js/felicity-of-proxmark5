@@ -6,7 +6,7 @@
 
 use at32f4xx_pac as _;
 use panic_halt as _;
-use pm5_hal::{Button, Clock, Felica, Fpga, FpgaInfo, Led, Leds, Power, Reboot, SscCapture, Usb};
+use pm5_hal::{Button, Clock, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture, Usb};
 
 pub use cortex_m_rt;
 
@@ -163,9 +163,17 @@ impl Fpga for System {
     }
 }
 
-impl Felica for System {
-    fn felica_capture(&mut self, system_code: u16, raw: &mut [u8]) -> Option<usize> {
-        pm5_fpga_sys::felica_capture(system_code, raw)
+impl Iso18092 for System {
+    fn field_on(&mut self) -> bool {
+        pm5_fpga_sys::hf_field_on()
+    }
+
+    fn field_off(&mut self) {
+        pm5_fpga_sys::hf_field_off();
+    }
+
+    fn transceive(&mut self, tx: &[u8], rx: &mut [u8]) -> Option<usize> {
+        pm5_fpga_sys::hf_transceive(tx, rx)
     }
 }
 
@@ -285,9 +293,17 @@ impl Fpga for Services {
     }
 }
 
-impl Felica for Services {
-    fn felica_capture(&mut self, system_code: u16, raw: &mut [u8]) -> Option<usize> {
-        self.system.felica_capture(system_code, raw)
+impl Iso18092 for Services {
+    fn field_on(&mut self) -> bool {
+        self.system.field_on()
+    }
+
+    fn field_off(&mut self) {
+        self.system.field_off();
+    }
+
+    fn transceive(&mut self, tx: &[u8], rx: &mut [u8]) -> Option<usize> {
+        self.system.transceive(tx, rx)
     }
 }
 

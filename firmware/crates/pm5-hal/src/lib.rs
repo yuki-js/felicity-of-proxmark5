@@ -102,12 +102,21 @@ pub trait Fpga {
     fn ssc_test(&mut self, mode: u8) -> Option<SscCapture>;
 }
 
-/// FeliCa hardware transaction.
-pub trait Felica {
-    /// Sends a FeliCa polling request and captures the raw SSC reply.
+/// ISO18092 HF reader transport.
+///
+/// This trait knows nothing about FeliCa frames. The application supplies the
+/// preamble, frame, and trailing bytes, and parses the reply.
+pub trait Iso18092 {
+    /// Turns the HF field on without modulation.
+    fn field_on(&mut self) -> bool;
+
+    /// Turns the HF field off.
+    fn field_off(&mut self);
+
+    /// Sends a complete request and captures the raw SSC reply.
     ///
-    /// Returns the number of bytes written to `raw`, or `None` on FPGA/SPI
+    /// Returns the number of bytes written to `rx`, or `None` on FPGA/SPI
     /// setup failure. A successful transaction with no card answer returns
     /// `Some(0)`.
-    fn felica_capture(&mut self, system_code: u16, raw: &mut [u8]) -> Option<usize>;
+    fn transceive(&mut self, tx: &[u8], rx: &mut [u8]) -> Option<usize>;
 }
