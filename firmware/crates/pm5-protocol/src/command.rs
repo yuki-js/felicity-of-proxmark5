@@ -22,6 +22,8 @@ pub enum Command {
     FpgaSscTest = 0x31,
     /// Listens as an ISO18092 target and answers polling requests.
     FelicaEmulate = 0x32,
+    /// Sets the PM5 BOOST PWM low-count.
+    FpgaSetPwm = 0x33,
 }
 
 impl Command {
@@ -42,6 +44,7 @@ impl Command {
             0x30 => Self::FpgaInfo,
             0x31 => Self::FpgaSscTest,
             0x32 => Self::FelicaEmulate,
+            0x33 => Self::FpgaSetPwm,
             _ => return None,
         })
     }

@@ -40,6 +40,7 @@ const (
 	CmdFPGAInfo         Command = 0x30
 	CmdFPGASSC          Command = 0x31
 	CmdFelicaEmulate    Command = 0x32
+	CmdFPGASetPWM       Command = 0x33
 	responseFlag        Command = 0x80
 )
 

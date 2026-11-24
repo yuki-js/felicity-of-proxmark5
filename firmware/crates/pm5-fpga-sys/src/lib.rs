@@ -57,6 +57,7 @@ unsafe extern "C" {
         out_len: *mut u16,
     ) -> i32;
     fn fpga_hf_field_off();
+    fn fpga_hf_set_pwm(duty: u16) -> i32;
     fn fpga_hf_target_start() -> i32;
     fn fpga_hf_target_read(value: *mut u8, clock: *mut u32) -> i32;
     fn fpga_hf_target_clock() -> u32;
@@ -208,6 +209,11 @@ pub fn hf_transceive(tx: &[u8], rx: &mut [u8]) -> Option<usize> {
 /// Turns the HF field off.
 pub fn hf_field_off() {
     unsafe { fpga_hf_field_off() }
+}
+
+/// Sets the PM5 BOOST PWM low-count (12 bits).
+pub fn hf_set_pwm(duty: u16) -> bool {
+    unsafe { fpga_hf_set_pwm(duty) == 0 }
 }
 
 /// Starts ISO18092 target listen mode without driving our own field.

@@ -27,6 +27,9 @@ int fpga_hf_transceive(const uint8_t *tx, uint16_t tx_len, uint8_t *rx,
 /* Turn the HF field off. */
 void fpga_hf_field_off(void);
 
+/* Set the PM5 BOOST PWM low-count (12 bits). Returns 0 on success. */
+int fpga_hf_set_pwm(uint16_t duty);
+
 /* Start ISO18092 target listen mode: no reader field, modulation disabled,
  * SSC clock running. Returns 0 on success. */
 int fpga_hf_target_start(void);

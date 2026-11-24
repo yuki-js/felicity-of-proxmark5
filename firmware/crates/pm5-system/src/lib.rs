@@ -159,6 +159,10 @@ impl Fpga for System {
             sample,
         })
     }
+
+    fn set_pwm(&mut self, duty: u16) -> bool {
+        pm5_fpga_sys::hf_set_pwm(duty)
+    }
 }
 
 impl Iso18092 for System {
@@ -310,6 +314,10 @@ impl Fpga for Services {
 
     fn ssc_test(&mut self, mode: u8) -> Option<SscCapture> {
         self.system.ssc_test(mode)
+    }
+
+    fn set_pwm(&mut self, duty: u16) -> bool {
+        self.system.set_pwm(duty)
     }
 }
 

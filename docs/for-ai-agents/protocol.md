@@ -168,6 +168,12 @@ second run returned 138 requests and 138 responses; the RC-S380 accepted all
 138. The frame, CRC, and slot-0 timing were correct. The earlier failures
 were the antenna orientation.
 
+`FPGA_SET_PWM` (0x33) sets the PM5 BOOST PWM low-count. The request payload
+is a 12-bit duty (u16 LE); the response is one success byte. The firmware
+default is 0x400. The FPGA default 0x800 was too weak for a passive card on
+the bench board: 0x800 gave 0/10 and 0x400 gave 20/20 with the student card.
+The setting persists until reset and is meant for calibration.
+
 The live 32-byte SSC window was captured with the pre-refactor `ssc-test
 poll` mode and remains a regression test in `pm5-felica`.
 

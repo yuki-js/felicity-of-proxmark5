@@ -141,8 +141,12 @@ pmm=00 01 ff ff ff ff ff ff
 ```
 
 The RC-S380 response goes through USB and userspace, so the wider window
-lets it arrive before `field_off`. The hit rate is still low because the
-PM5 to RC-S380 RF margin is small.
+lets it arrive before `field_off`.
+
+The reader's BOOST PWM default is now 0x400. The FPGA default 0x800 left the
+field at the threshold: with the student card in range, 0x800 gave 0/10 and
+0x400 gave 20/20. After the default change, a reboot gave 10/10 without a
+runtime PWM command. The `pwm` command remains for calibration.
 
 The target path receives the RC-S380 polling request and sends a polling
 response. With the PM5 in the same orientation as the student card, a 2

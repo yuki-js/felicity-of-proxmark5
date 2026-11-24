@@ -149,7 +149,8 @@ window, or the USB-error loop.
 - `Clock`: `delay_ms`.
 - `Reboot`: `reboot_to_bootloader`.
 - `Power`: `power_off`.
-- `Fpga`: `fpga_info` (loads the bitstream if needed) and `ssc_test`.
+- `Fpga`: `fpga_info` (loads the bitstream if needed), `ssc_test`, and
+  `set_pwm` for the PM5 BOOST PWM low-count.
 - `Iso18092`: `field_on`, `field_off`, and `transceive`. The application
   supplies the preamble, frame, and trailing bytes; the system only moves raw
   SSC bytes. The system does not depend on `pm5-felica`. `FELICA_POLL` uses a

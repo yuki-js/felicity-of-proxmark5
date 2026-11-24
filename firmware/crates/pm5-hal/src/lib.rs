@@ -100,6 +100,9 @@ pub trait Fpga {
 
     /// Configures the FPGA for one SSC test mode and captures a short window.
     fn ssc_test(&mut self, mode: u8) -> Option<SscCapture>;
+
+    /// Sets the PM5 BOOST PWM low-count (12 bits).
+    fn set_pwm(&mut self, duty: u16) -> bool;
 }
 
 /// ISO18092 HF reader transport.

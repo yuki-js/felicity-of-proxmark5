@@ -27,6 +27,7 @@
 #define CMD_SPI_CLOCK       CRM_SPI3_PERIPH_CLOCK
 
 #define FPGA_CMD_SET_CONFREG        (1u << 12)
+#define FPGA_CMD_SET_PWR_PWM_LOW_COUNT (4u << 12)
 #define FPGA_MAJOR_MODE_HF_SNIFF    (3u << 6)
 #define FPGA_MAJOR_MODE_HF_ISO18092 (4u << 6)
 #define FPGA_MAJOR_MODE_OFF         (7u << 6)
@@ -65,6 +66,10 @@
 #define SSC_TRANSCEIVE_TIMEOUT_ITERS 50000000u
 
 static uint16_t ssc_dma_total_units;
+/* PM5 BOOST PWM low-count. The FPGA default 0x800 is too weak for the
+ * passive student card on this board; 0x400 leaves margin before the
+ * 0x700-0x800 cutoff measured on the bench. */
+static uint16_t hf_pwm_duty = 0x400;
 
 static void fpga_switch_init(void) {
     gpio_init_type init;
@@ -273,6 +278,7 @@ static int hf_setup(void) {
     cmd_gpio_init();
     cmd_spi_init();
     ssc_init(1);
+    cmd_send(FPGA_CMD_SET_PWR_PWM_LOW_COUNT, hf_pwm_duty);
     return 0;
 }
 
@@ -346,6 +352,11 @@ int fpga_hf_transceive(const uint8_t *tx, uint16_t tx_len, uint8_t *rx,
 
 void fpga_hf_field_off(void) {
     cmd_send(FPGA_CMD_SET_CONFREG, FPGA_MAJOR_MODE_OFF);
+}
+
+int fpga_hf_set_pwm(uint16_t duty) {
+    hf_pwm_duty = duty & 0x0FFFu;
+    return hf_setup();
 }
 
 int fpga_hf_target_start(void) {

@@ -141,6 +141,10 @@ impl Application for FelicityApp {
                             let payload = encode_felica_emulate(requests, responses);
                             reply(services, output, Command::FelicaEmulate, sequence, &payload);
                         }
+                        Dispatch::FpgaSetPwm { sequence, duty } => {
+                            let ok = services.set_pwm(duty) as u8;
+                            reply(services, output, Command::FpgaSetPwm, sequence, &[ok]);
+                        }
                         Dispatch::Ignore => {}
                     });
             }

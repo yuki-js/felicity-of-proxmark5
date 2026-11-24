@@ -235,6 +235,18 @@ func (d *Device) FelicaEmulate(seconds uint8, slotOffset int16) (FelicaEmulate, 
 	}, nil
 }
 
+// SetPWM sets the PM5 BOOST PWM low-count (12 bits).
+func (d *Device) SetPWM(duty uint16) (bool, error) {
+	resp, err := d.roundTrip(protocol.CmdFPGASetPWM, []byte{byte(duty), byte(duty >> 8)})
+	if err != nil {
+		return false, err
+	}
+	if len(resp.Payload) != 1 {
+		return false, fmt.Errorf("fpga set pwm: payload length = %d, want 1", len(resp.Payload))
+	}
+	return resp.Payload[0] != 0, nil
+}
+
 // FPGASSC is a short raw capture from the FPGA SSC link.
 type FPGASSC struct {
 	Captured  uint16

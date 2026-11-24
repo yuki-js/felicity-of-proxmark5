@@ -46,6 +46,13 @@ pub enum Dispatch {
         /// Signed adjustment to the slot-0 response start, in SSC ticks.
         slot_offset: i16,
     },
+    /// Set the PM5 BOOST PWM low-count.
+    FpgaSetPwm {
+        /// Request sequence number.
+        sequence: u8,
+        /// 12-bit PWM low-count.
+        duty: u16,
+    },
 }
 
 /// Dispatches one request frame.
@@ -110,6 +117,18 @@ pub fn dispatch(request: &Frame) -> Dispatch {
                 sequence: request.sequence,
                 seconds,
                 slot_offset,
+            }
+        }
+        Command::FpgaSetPwm => {
+            let payload = request.payload();
+            let duty = if payload.len() >= 2 {
+                u16::from_le_bytes([payload[0], payload[1]]) & 0x0fff
+            } else {
+                0x0800
+            };
+            Dispatch::FpgaSetPwm {
+                sequence: request.sequence,
+                duty,
             }
         }
         _ => Dispatch::Ignore,
@@ -186,6 +205,18 @@ mod tests {
                 assert_eq!(sequence, 12);
                 assert_eq!(seconds, 5);
                 assert_eq!(slot_offset, -2);
+            }
+            other => panic!("unexpected dispatch: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn fpga_set_pwm_parses_and_masks() {
+        let request = Frame::request(Command::FpgaSetPwm, 14, &[0xff, 0x1f]).unwrap();
+        match dispatch(&request) {
+            Dispatch::FpgaSetPwm { sequence, duty } => {
+                assert_eq!(sequence, 14);
+                assert_eq!(duty, 0x0fff);
             }
             other => panic!("unexpected dispatch: {other:?}"),
         }

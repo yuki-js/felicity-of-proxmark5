@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -100,6 +100,23 @@ func main() {
 			fail(err)
 		}
 		fmt.Printf("requests=%d responses=%d\n", emulate.Requests, emulate.Responses)
+	case "pwm":
+		if len(args) != 2 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		value, err := strconv.ParseUint(args[1], 0, 16)
+		if err != nil || value > 0x0fff {
+			fail(fmt.Errorf("pwm must be a 12-bit value (0..0x0fff)"))
+		}
+		ok, err := d.SetPWM(uint16(value))
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("pwm=0x%03x ok=%t\n", value, ok)
+		if !ok {
+			fail(fmt.Errorf("setting pwm failed"))
+		}
 	case "ssc-test":
 		mode := uint8(0)
 		if len(args) == 2 {
