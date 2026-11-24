@@ -66,10 +66,9 @@
 #define SSC_TRANSCEIVE_TIMEOUT_ITERS 50000000u
 
 static uint16_t ssc_dma_total_units;
-/* PM5 BOOST PWM low-count. The FPGA default 0x800 is too weak for the
- * passive student card on this board; 0x400 leaves margin before the
- * 0x700-0x800 cutoff measured on the bench. */
-static uint16_t hf_pwm_duty = 0x400;
+/* Cached PM5 BOOST PWM low-count (12 bits). The Rust system owns the policy
+ * default and runtime calibration; 0x800 is the FPGA reset value. */
+static uint16_t hf_pwm_duty = 0x800;
 
 static void fpga_switch_init(void) {
     gpio_init_type init;
@@ -355,6 +354,7 @@ void fpga_hf_field_off(void) {
 }
 
 int fpga_hf_set_pwm(uint16_t duty) {
+    /* Cache the caller's value; hf_setup sends it on every reconfiguration. */
     hf_pwm_duty = duty & 0x0FFFu;
     return hf_setup();
 }

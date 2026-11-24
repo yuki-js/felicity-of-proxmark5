@@ -7,6 +7,7 @@
 mod board;
 
 use at32f4xx_pac as _;
+use core::sync::atomic::{AtomicBool, Ordering};
 use panic_halt as _;
 use pm5_hal::{
     Button, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds, Power, Reboot, SscCapture,
@@ -14,6 +15,28 @@ use pm5_hal::{
 };
 
 pub use cortex_m_rt;
+
+/// Default PM5 BOOST PWM low-count (12 bits), not a voltage.
+///
+/// The 4096-step PWMOUT PWM sets the BOOST ratio; on this board a smaller
+/// low-count gives a stronger field. Bench sweep with the student card on
+/// the HF antenna:
+/// 0x000..0x600: 5/5, 0x700: 4/5, 0x800: 0/10 (FPGA default), 0x400: 20/20.
+/// 0x400 leaves margin and avoids the maximum drive at 0x000.
+pub const DEFAULT_HF_PWM: u16 = 0x400;
+
+static PWM_READY: AtomicBool = AtomicBool::new(false);
+
+fn ensure_pwm() -> bool {
+    if PWM_READY.load(Ordering::Relaxed) {
+        return true;
+    }
+    if !pm5_fpga_sys::hf_set_pwm(DEFAULT_HF_PWM) {
+        return false;
+    }
+    PWM_READY.store(true, Ordering::Relaxed);
+    true
+}
 
 /// The PM5 board and its hardware services.
 pub struct System {
@@ -152,6 +175,9 @@ impl Fpga for System {
     }
 
     fn ssc_test(&mut self, mode: u8) -> Option<SscCapture> {
+        if !ensure_pwm() {
+            return None;
+        }
         let mut sample = [0u8; 32];
         pm5_fpga_sys::ssc_test(mode, &mut sample).map(|(captured, remaining)| SscCapture {
             captured,
@@ -161,12 +187,19 @@ impl Fpga for System {
     }
 
     fn set_pwm(&mut self, duty: u16) -> bool {
-        pm5_fpga_sys::hf_set_pwm(duty)
+        let ok = pm5_fpga_sys::hf_set_pwm(duty);
+        if ok {
+            PWM_READY.store(true, Ordering::Relaxed);
+        }
+        ok
     }
 }
 
 impl Iso18092 for System {
     fn field_on(&mut self) -> bool {
+        if !ensure_pwm() {
+            return false;
+        }
         pm5_fpga_sys::hf_field_on()
     }
 
