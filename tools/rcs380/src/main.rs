@@ -14,6 +14,8 @@ use felica::felica_standard::{
 use felica::{LocalTarget, ReaderPreference, ServiceCode, open_port100, open_reader};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    env_logger::init();
+
     let args: Vec<String> = env::args().collect();
     let command = args.get(1).map(String::as_str).unwrap_or("help");
 
@@ -118,6 +120,7 @@ fn emulate() -> Result<(), Box<dyn Error>> {
     let target = LocalTarget::new("212F")?;
     eprintln!("emulating FeliCa Standard system 0x0123; waiting for an initiator");
 
+    let mut waits = 0u32;
     loop {
         let local = match device.listen_type_f(&target, 1.0, |request| {
             eprintln!(
@@ -128,8 +131,17 @@ fn emulate() -> Result<(), Box<dyn Error>> {
             );
             emulator.polling_response(request.system_code, request.request_code)
         })? {
-            Some(local) => local,
-            None => continue,
+            Some(local) => {
+                waits = 0;
+                local
+            }
+            None => {
+                waits += 1;
+                if waits % 5 == 0 {
+                    eprintln!("still waiting for an initiator ({waits} s)");
+                }
+                continue;
+            }
         };
 
         let Some(first_frame) = local.data.tt3_cmd else {
