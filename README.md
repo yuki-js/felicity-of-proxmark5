@@ -56,13 +56,20 @@ The Rust firmware now:
 - Keeps the boot sequence in `pm5-system`. `pm5-app` is a library, and
   `pm5-firmware` is the final image that names the application.
 
-The FeliCa parser passes the captured Tsukuba card tests. On the current PM5
-session, the FPGA and SSC paths run. `ssc-test tx-probe` shows a modulated
-envelope while the poll is transmitted, so the reader drives the field.
-`ssc-test poll` returns 512 zero bytes after the poll, and
-`ssc-test probe-poll` shows a steady envelope with a spread of about 5, so the
-card is not answering. Check the card position and the HF antenna connection
-before changing the parser or the FPGA sequence.
+The FeliCa parser passes the captured Tsukuba card tests and a live raw SSC
+window regression. On the PM5, `FELICA_POLL` returned the same response 10
+times out of 10:
+
+```text
+status=0 state=5 len=22 crc=true
+idm=01 13 03 00 e2 23 26 03
+pmm=03 32 42 82 82 47 aa ff
+```
+
+`POWER_OFF` and the one-second button power-off were verified on the PM5.
+The USB command removed the device from the USB bus after the response.
+`board_delay_ms` uses SysTick on AHB/8, so the main loop runs at about 10.1 ms
+and the button threshold is the intended one second.
 
 The C firmware in `reference/oldfirmware/` is a read-only reference. The Rust
 tests do not build or run it. Do not rebuild it.
@@ -101,7 +108,5 @@ it for one second until the four LEDs blink, then release.
 
 ## Next
 
-1. Confirm the HF antenna connection and the card position, then rerun
-   `ssc-test probe-poll` and `felica-poll`.
-2. Add FeliCa read/write commands after polling works on the card.
-3. ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+1. Add FeliCa read/write commands.
+2. ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.

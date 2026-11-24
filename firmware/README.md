@@ -108,21 +108,23 @@ bits".
 
 ## Status
 
-The host and firmware paths are implemented and the FeliCa parser passes the
-captured-card tests. `POWER_OFF` and the one-second button power-off are
-implemented. The actual power cut has not been exercised on the active PM5
-because it intentionally removes the USB device. Verify it separately.
+The host and firmware paths are implemented. The FeliCa parser passes the
+captured-card tests and a live 32-byte SSC window regression. On the PM5,
+`FELICA_POLL` returned the same response 10 times out of 10:
 
-On the current PM5 session, `FPGA_INFO` and all SSC test modes run. `ssc-test tx-probe` shows a modulated envelope while the poll is
-transmitted, so the reader path is driving the field. `ssc-test poll` returns
-512 zero bytes after the poll, and `ssc-test probe-poll` shows a steady
-envelope with a spread of about 5, so the card is not answering. Check the
-card position and the HF antenna connection before changing the parser or the
-FPGA sequence.
+```text
+status=0 state=5 len=22 crc=true
+idm=01 13 03 00 e2 23 26 03
+pmm=03 32 42 82 82 47 aa ff
+```
+
+`POWER_OFF` and the one-second button power-off are implemented and verified.
+The USB command removed the device from the USB bus after the response. The
+button starts the four-LED blink after one second and powers off after
+release. `board_delay_ms` uses SysTick on AHB/8, so the main loop is about
+10.1 ms and the button timing is the intended one second.
 
 ## Next
 
-1. Confirm the HF antenna connection and the card position, then rerun
-   `ssc-test probe-poll` and `felica-poll`.
-2. Add FeliCa read/write commands after polling works on the card.
-3. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+1. Add FeliCa read/write commands.
+2. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.

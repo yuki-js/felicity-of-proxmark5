@@ -89,9 +89,9 @@ the four-LED blink, and releasing it after the 100 ms release check powers
 off. Pressing it again during the release check cancels the power-off. The
 application does not use a button hold for the bootrom.
 
-A PM5 connected to USB may stay powered after `PB0` goes low because USB VBUS
-is also a power-on trigger. Verify this on the actual hardware. The button
-power-off is the original PM5 behavior.
+On the tested PM5, the USB command dropped the device from the bus even with
+USB connected. If a different power path keeps the board alive, unplug USB.
+The button power-off is the original PM5 behavior.
 
 ## REBOOT_BOOTLOADER
 
@@ -135,12 +135,16 @@ no or invalid card response, and 2 for a local FPGA/setup error. `state`,
 `len`, `crc_ok`, and the first raw SSC bytes from the first non-zero sample
 are diagnostics.
 
-On the current PM5 session, `FPGA_INFO` and all SSC modes run. Mode 5 shows
-a modulated envelope while the poll is transmitted, so the reader path is
-driving the field. Mode 3 returns 512 zero bytes after the poll, and mode 4
-shows a steady envelope with a spread of about 5, so the card is not
-answering. Check the card position and the HF antenna connection before
-changing the parser or the FPGA sequence.
+On the PM5, `FPGA_INFO` and all SSC modes run. `FELICA_POLL` returned the
+Tsukuba card response 10 times out of 10:
+
+```text
+status=0 state=5 len=22 crc=true
+idm=01 13 03 00 e2 23 26 03
+pmm=03 32 42 82 82 47 aa ff
+```
+
+The live 32-byte SSC window from mode 3 is a regression test in `pm5-felica`.
 
 `ISO14443B_REQB` is defined here but not implemented yet.
 

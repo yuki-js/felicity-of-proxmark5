@@ -174,9 +174,11 @@ works with both the C and Rust images during the transition.
   a byte-aligned stream, bit-shifted streams, both polarities, false syncs,
   and CRC failures. The stream is bit-reversed relative to the decoded frame
   because the FPGA emits the demodulated bits LSB first.
-- `POWER_OFF` dispatch is tested on the host. The actual power cut is not
-  exercised on the active PM5 because it removes the USB device; verify it
-  separately with the button and the host command.
+- `POWER_OFF` dispatch is tested on the host. The USB power-off was exercised
+  on the PM5: the command returned, the device disappeared from USB, and the
+  button path powered off after a one-second hold and release.
+- The live FeliCa capture is a regression test: a 32-byte SSC window with a
+  long leading `0xff` run parses to the Tsukuba card IDm and PMm.
 - The FPGA/SSC path is tested on the target with `fpga-info`, `ssc-test`
   (FeliCa, sniff, probe, poll, probe-poll, tx-probe), and `felica-poll`.
 - `ssc-test poll` reports the raw SSC window. `ssc-test probe-poll` reports
@@ -242,11 +244,13 @@ add risk without helping the card protocols.
    `REBOOT_BOOTLOADER`. Done.
 6. Implement `FPGA_INFO` and `FPGA_SSC_TEST`: FPGA bitstream load, JTAG
    IDCODE/USERCODE, SSC/DMA capture. Done and verified on the PM5.
-7. Implement `POWER_OFF` and the one-second button power-off. The code is
-   done. The actual power cut has not been exercised on the active PM5 yet.
-8. Implement `FELICA_POLL` and the FeliCa frame parser. The parser and command
-   path are done and host-tested. The current PM5 session has not seen a card
-   response yet; verify the card position and the HF antenna connection.
-9. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
-10. Delete `reference/oldfirmware/` only after the Rust firmware has been
+7. Implement `POWER_OFF` and the one-second button power-off. Done and
+   verified on the PM5. The USB command removed the device; the button holds
+   the intended one second after the SysTick delay fix.
+8. Implement `FELICA_POLL` and the FeliCa frame parser. Done and verified on
+   the PM5: 10/10 polls returned the Tsukuba card IDm and PMm. The live raw
+   SSC window is a regression test in `pm5-felica`.
+9. Add FeliCa read/write commands.
+10. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
+11. Delete `reference/oldfirmware/` only after the Rust firmware has been
     stable on the real PM5.
