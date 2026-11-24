@@ -68,11 +68,37 @@ func (d *Device) Ping() error {
 // PowerOff asks the firmware to release the PM5 power latch.
 //
 // The firmware acknowledges first, waits 100 ms, then powers off. The USB
-// device disappears after the acknowledgement.
+// device disappears after the acknowledgement, so a connection that closes
+// after the request was written is also treated as success.
 func (d *Device) PowerOff() error {
-	resp, err := d.roundTrip(protocol.CmdPowerOff, nil)
+	d.seq++
+	req := protocol.Frame{
+		Version:  protocol.Version,
+		Command:  protocol.CmdPowerOff,
+		Sequence: d.seq,
+	}
+
+	if err := protocol.WriteFrame(d.t, req); err != nil {
+		return fmt.Errorf("write power off command: %w", err)
+	}
+
+	if setter, ok := d.t.(interface{ SetReadDeadline(time.Time) error }); ok {
+		_ = setter.SetReadDeadline(time.Now().Add(2 * time.Second))
+		defer setter.SetReadDeadline(time.Time{})
+	}
+
+	resp, err := protocol.ReadFrame(d.t)
 	if err != nil {
-		return err
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil
+		}
+		return fmt.Errorf("read power off response: %w", err)
+	}
+	if resp.Sequence != req.Sequence {
+		return fmt.Errorf("sequence mismatch: got %d want %d", resp.Sequence, req.Sequence)
+	}
+	if resp.Command != req.Command.Response() {
+		return fmt.Errorf("command mismatch: got 0x%02x want 0x%02x", byte(resp.Command), byte(req.Command.Response()))
 	}
 	if len(resp.Payload) != 0 {
 		return fmt.Errorf("power off: unexpected payload %x", resp.Payload)

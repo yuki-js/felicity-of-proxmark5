@@ -165,6 +165,7 @@ void board_delay_ms(uint32_t ms) {
 
         SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
         SysTick->CTRL &= ~SysTick_CTRL_CLKSOURCE_Msk;
+        (void)SysTick->CTRL; /* clear a stale COUNTFLAG */
         SysTick->VAL = 0;
         SysTick->LOAD = 1000U * fac_us;
         SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
