@@ -9,9 +9,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use felica::felica_standard::{
-    EmulatedArea, EmulatedService, EmulatedSystem, FelicaStandard, FelicaStandardEmulator,
+    BlockListElement, EmulatedArea, EmulatedService, EmulatedSystem, FelicaStandard,
+    FelicaStandardEmulator,
 };
-use felica::{LocalTarget, ReaderPreference, ServiceCode, open_port100, open_reader};
+use felica::{LocalTarget, ReaderPreference, RemoteTarget, ServiceCode, open_port100, open_reader};
 
 fn main() -> Result<(), Box<dyn Error>> {
     env_logger::init();
@@ -25,6 +26,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         "poll" => poll(parse_seconds(&args, 2, 10)?),
         "emulate" => emulate(),
         "field" => field(parse_seconds(&args, 2, 10)?),
+        "raw" => raw(&args[2..]),
+        "request-service" => request_service(),
+        "read" => read(),
         _ => {
             usage();
             Ok(())
@@ -40,13 +44,20 @@ fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box
 }
 
 fn usage() {
-    eprintln!("usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|field [seconds]>");
+    eprintln!(
+        "usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|field [seconds]|raw <hex bytes>|request-service|read>"
+    );
     eprintln!();
     eprintln!("  info              show the attached reader");
     eprintln!("  carrier [secs]    turn the RF carrier on for N seconds (default 5)");
     eprintln!("  poll [secs]       poll FeliCa cards for N seconds (default 10)");
     eprintln!("  emulate           emulate a FeliCa Standard card until interrupted");
-    eprintln!("  field [secs]      listen as a target and report whether the initiator field is on");
+    eprintln!(
+        "  field [secs]      listen as a target and report whether the initiator field is on"
+    );
+    eprintln!("  raw <hex bytes>   send one raw FeliCa packet and print the raw response");
+    eprintln!("  request-service   poll and request key versions for profile services 000B/0009");
+    eprintln!("  read              poll and read block 0 of profile service 0009");
 }
 
 fn info() -> Result<(), Box<dyn Error>> {
@@ -104,6 +115,60 @@ fn field(seconds: u64) -> Result<(), Box<dyn Error>> {
         thread::sleep(Duration::from_millis(5));
     }
 
+    Ok(())
+}
+
+fn raw(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.is_empty() {
+        return Err("raw needs a hex byte string".into());
+    }
+
+    let hex_bytes: String = args.concat().split_whitespace().collect();
+    let bytes = hex::decode(&hex_bytes)?;
+    if bytes.is_empty() {
+        return Err("raw needs at least one byte".into());
+    }
+
+    let mut device = open_port100()?;
+    let target = RemoteTarget::new("212F")?;
+
+    println!("tx: {}", hex::encode(&bytes));
+    // Device::transceive is the public Port-100 initiator exchange. It sends
+    // the length-prefixed FeliCa packet as-is; the chipset adds the B2 4D sync
+    // and CRC, and strips them from the response. The 1 s timeout covers the
+    // profile's PMm maximum-response-time bytes.
+    let response = device.transceive(&target, &bytes, Some(1000))?;
+    println!("rx ({} bytes): {}", response.len(), hex::encode(&response));
+    Ok(())
+}
+
+fn request_service() -> Result<(), Box<dyn Error>> {
+    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let (mut felica, polled) =
+        FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+    println!(
+        "idm={} pmm={}",
+        hex::encode(&polled.idm),
+        hex::encode(&polled.pmm)
+    );
+
+    let versions = felica.request_service(&[ServiceCode::new(0x000B), ServiceCode::new(0x0009)])?;
+    println!("0x000B key version: 0x{:04X}", versions[0]);
+    println!("0x0009 key version: 0x{:04X}", versions[1]);
+    Ok(())
+}
+
+fn read() -> Result<(), Box<dyn Error>> {
+    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let (mut felica, _) = FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+
+    let blocks = felica.read_without_encryption(
+        &[ServiceCode::new(0x0009)],
+        &[BlockListElement::new(0, 0, 0)],
+    )?;
+    for (index, block) in blocks.iter().enumerate() {
+        println!("block {index}: {}", hex::encode(block));
+    }
     Ok(())
 }
 
