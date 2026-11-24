@@ -5,8 +5,8 @@
 //! board init, the boot window, USB enumeration, or the bootrom mechanism.
 
 mod board;
+mod vector;
 
-use at32f4xx_pac as _;
 use core::sync::atomic::{AtomicBool, Ordering};
 use panic_halt as _;
 use pm5_hal::{

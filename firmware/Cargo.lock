@@ -17,17 +17,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "at32f4xx-pac"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03ebd4380912cf38a99b106e620405f410a51a303aa477c743a626ff1931022f"
-dependencies = [
- "cortex-m",
- "cortex-m-rt",
- "vcell",
-]
-
-[[package]]
 name = "bare-metal"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -191,7 +180,6 @@ version = "0.1.0"
 dependencies = [
  "at32-spl-sys",
  "at32-usb-sys",
- "at32f4xx-pac",
  "cortex-m",
  "cortex-m-rt",
  "panic-halt",
