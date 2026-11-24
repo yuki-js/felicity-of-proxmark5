@@ -1,9 +1,10 @@
 # Dejima access
 
-The PM5 is attached to the `dejima` pod in the `aok` namespace. Use this
-procedure only. `kubectl exec` and `kubectl cp` are forbidden. Use SSH and
-`scp` for the proxy copy and start. If SSH is unavailable, stop and report; do
-not fall back to `kubectl exec`.
+The PM5 and the RC-S380 are attached to the `dejima` pod in the `aok`
+namespace. Use this procedure only. `kubectl exec` and `kubectl cp` are
+forbidden, without exception. Use SSH and `scp` for copying, starting the
+proxy and the RC-S380, and checking their logs and device permissions. If SSH
+is unavailable, stop and report; do not fall back to `kubectl exec`.
 
 ## 1. Temporary kubeconfig
 
@@ -104,20 +105,90 @@ If `lsusb` shows the PM5 and `/dev/ttyACM0` exists, but `pm5proxy` logs
 node. The usual cause is that `/dev/ttyACM0` is `root:dialout` with mode
 `0660` and the SSH user `user` is not in `dialout`.
 
+Use SSH for the read-only check:
+
+```bash
+ssh -p 22 user@dejima.aok.svc.cluster.local \
+  'lsusb; ls -l /dev/ttyACM0; id; tail -20 /tmp/pm5proxy.log'
+```
+
 Default action: stop and report. The permanent fix is to add `user` to
 `dialout` in the dejima pod.
 
-With explicit approval from the user, this diagnostic and fix are allowed:
+If the SSH user has passwordless sudo and the user approves the device-node
+fix, the only permitted fix is:
 
 ```bash
-kubectl -n aok exec <pod> -- lsusb
-kubectl -n aok exec <pod> -- ls -l /dev/ttyACM0
-kubectl -n aok exec <pod> -- id
-kubectl -n aok exec <pod> -- tail -20 /tmp/pm5proxy.log
-kubectl -n aok exec <pod> -- chmod 666 /dev/ttyACM0
+ssh -p 22 user@dejima.aok.svc.cluster.local \
+  'sudo -n chmod 666 /dev/ttyACM0'
 ```
 
-The first four commands are read-only. `chmod` changes only the device node
-mode. The node returns to `root:dialout 0660` when the PM5 re-enumerates, so
-repeat the fix after a reset. Record that the user approved the exception.
-Do not use `kubectl exec` for anything else.
+`chmod` changes only the device node mode. The node returns to
+`root:dialout 0660` when the PM5 re-enumerates, so repeat the fix after a
+reset. Never use `kubectl exec` or `kubectl cp` for this.
+
+## 8. RC-S380 FeliCa diagnostics
+
+The RC-S380 is on the same node as the PM5. It is a reference FeliCa reader
+and card emulator. Use it only for the PM5 FeliCa path: verifying that the
+PM5 transmits a poll, that the SSC path receives the reply, and that
+`pm5-felica` parses it.
+
+Build the tool on devpod. It uses the published `felica` crate, not
+`reference/felica-rs`:
+
+```bash
+cd tools/rcs380
+cargo build --release
+cp target/release/rcs380 /tmp/opencode/rcs380
+```
+
+Copy and start it via SSH:
+
+```bash
+scp -P 22 /tmp/opencode/rcs380 \
+  user@dejima.aok.svc.cluster.local:/tmp/rcs380
+
+ssh -p 22 user@dejima.aok.svc.cluster.local \
+  'chmod +x /tmp/rcs380; nohup /tmp/rcs380 emulate >/tmp/rcs380.log 2>&1 < /dev/null &'
+```
+
+Read the RC-S380 status and log via SSH. These are the only additional SSH
+commands allowed:
+
+```bash
+ssh -p 22 user@dejima.aok.svc.cluster.local 'lsusb | grep -i 054c'
+ssh -p 22 user@dejima.aok.svc.cluster.local 'tail -20 /tmp/rcs380.log'
+```
+
+Run the PM5 poll from devpod:
+
+```bash
+pm5ctl -port tcp://127.0.0.1:4000 felica-poll
+```
+
+The emulator is configured with system `0x0123`, IDm
+`0123456789abcdef`, and PMm `0001ffffffffffff`. The expected results are:
+
+- RC-S380 log: `polling request: system=0xFFFF request=0x00`
+- PM5: `status=0`, `crc=true`, `idm=01 23 45 67 89 ab cd ef`,
+  `pmm=00 01 ff ff ff ff ff ff`
+
+If the RC-S380 fails to open its USB device, check the node via SSH:
+
+```bash
+ssh -p 22 user@dejima.aok.svc.cluster.local 'ls -l /dev/bus/usb/<bus>/<dev>'
+ssh -p 22 user@dejima.aok.svc.cluster.local 'id'
+```
+
+If the node is `root`-only and the SSH user cannot open it, stop and report.
+Do not use `kubectl exec` or `kubectl cp` for the RC-S380.
+
+Stop the emulator via SSH when the test is done:
+
+```bash
+ssh -p 22 user@dejima.aok.svc.cluster.local 'pkill -f /tmp/rcs380'
+```
+
+Do not use the SSH session for package installation, shell exploration, or
+any other command.

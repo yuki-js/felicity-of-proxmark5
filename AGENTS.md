@@ -19,6 +19,15 @@
 - Build a static `pm5proxy` from `host/cmd/proxy`, copy only it to
   `/tmp/pm5proxy` via `scp`, and start only it via `ssh` with `/dev/ttyACM0`
   and the TCP port.
+- RC-S380 diagnostics are allowed only by section 8 of
+  `docs/for-ai-agents/dejima-access.md`. Build `tools/rcs380` on devpod, copy
+  it with `scp`, start it via `ssh`, and use SSH for the RC-S380 log and USB
+  status. Use it only for the PM5 FeliCa path.
+- Use SSH and `scp` for the RC-S380. Do not use `kubectl exec` or
+  `kubectl cp` for the RC-S380. If the SSH user cannot open the RC-S380 USB
+  node, stop and report.
+- Use SSH and `scp` for copying and starting the proxy. Never use
+  `kubectl exec` or `kubectl cp`.
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
@@ -40,16 +49,13 @@
 ## Must not
 
 - Use PM3 hardware, PM3 NG, or the upstream `pm3` client.
-- Use `kubectl exec` or `kubectl cp` on dejima, except for the
-  `/dev/ttyACM0` permission diagnostic described in
-  `docs/for-ai-agents/dejima-access.md`. That exception requires explicit
-  approval from the user. SSH and `scp` remain the only copy/start paths.
-  If SSH is unavailable, stop and report.
+- Use `kubectl exec` or `kubectl cp` on dejima, without exception. SSH and
+  `scp` are the only copy and start paths. If SSH is unavailable, stop and
+  report.
 - Run any other command in dejima, including browsing files, reading logs,
   installing packages, reading `/dev/ttyACM0`, changing configuration, or
-  deleting the Job/Pod. The only exception is the explicitly approved
-  `/dev/ttyACM0` permission diagnostic and fix in the dejima-access
-  document.
+  deleting the Job/Pod. The only exceptions are the SSH-only proxy start and
+  the SSH-only RC-S380 procedure in the dejima-access document.
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
