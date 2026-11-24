@@ -3,6 +3,20 @@
 //!
 //! The C shim (`shim/usb_cdc.c`) owns the vendor USB stack, the interrupt
 //! handler, and the CDC ring buffers. Rust only sees a byte pipe.
+//!
+//! The descriptor bytes and the OTG pin setup are board data, not stack
+//! handling, so they live in Rust: `src/descriptors.rs` holds the device,
+//! configuration, and string descriptors that the C getters wrap in
+//! `usbd_desc_t`, and `src/usb_pins.rs` initialises PB14/PB15 for OTG2.
+
+#[cfg(test)]
+extern crate std;
+
+mod descriptors;
+/* The SPL symbols only exist in the final firmware image, so the host test
+ * build is the only other configuration that compiles this module. */
+#[cfg(any(target_os = "none", test))]
+mod usb_pins;
 
 unsafe extern "C" {
     /// Initialises the USB pins, clock, device, and CDC class.

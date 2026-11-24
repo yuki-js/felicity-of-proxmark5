@@ -5,7 +5,6 @@
 #include "usb_descriptors.h"
 
 #include "at32f435_437_crm.h"
-#include "at32f435_437_gpio.h"
 #include "at32f435_437_misc.h"
 #include "usb_conf.h"
 #include "usb_core.h"
@@ -14,6 +13,9 @@
 
 /* Provided by the at32-spl-sys board shim. */
 extern void board_delay_ms(uint32_t ms);
+
+/* Provided by this crate's Rust side (`src/usb_pins.rs`). */
+extern void board_usb_pins_init(void);
 
 #define USB_TX_TIMEOUT_LOOPS 2000000U
 
@@ -36,25 +38,9 @@ void OTGFS2(void) {
     usbd_irq_handler(&otg_core);
 }
 
-static void usb_gpio_init(void) {
-    gpio_init_type init;
-
-    crm_periph_clock_enable(OTG_PIN_GPIO_CLOCK, TRUE);
-
-    gpio_default_para_init(&init);
-    init.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
-    init.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
-    init.gpio_mode = GPIO_MODE_MUX;
-    init.gpio_pull = GPIO_PULL_NONE;
-    init.gpio_pins = OTG_PIN_DP | OTG_PIN_DM;
-    gpio_init(OTG_PIN_GPIO, &init);
-
-    gpio_pin_mux_config(OTG_PIN_GPIO, OTG_PIN_DP_SOURCE, OTG_PIN_MUX);
-    gpio_pin_mux_config(OTG_PIN_GPIO, OTG_PIN_DM_SOURCE, OTG_PIN_MUX);
-}
-
 int usb_cdc_init(void) {
-    usb_gpio_init();
+    /* OTG2 uses PB14/PB15. The pin mux is board wiring, so Rust owns it. */
+    board_usb_pins_init();
 
     crm_periph_clock_enable(OTG_CLOCK, TRUE);
 
