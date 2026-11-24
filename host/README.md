@@ -21,6 +21,7 @@ go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 fpga-info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 felica-poll
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 felica-emulate 2
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test felica
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test sniff
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test probe
@@ -36,6 +37,26 @@ go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 -image /path/to/firmware.bin
 
 The Rust firmware lives in `../firmware/`. It does not implement USB yet. The
 C firmware in `../reference/oldfirmware/` is a read-only reference; do not rebuild it.
+
+## Dejima bring-up
+
+`scripts/dejima.sh` follows `docs/for-ai-agents/dejima-access.md`. It creates
+the temporary kubeconfigs, starts a dejima Job only when no pod is running,
+builds the host tools, copies only `pm5proxy` with `scp`, starts it with SSH,
+opens the local SSH forward, and removes the temporary kubeconfigs after
+`pm5ctl` reaches the proxy. It never uses `kubectl exec` or `kubectl cp`.
+
+```bash
+./host/scripts/dejima.sh up
+./host/scripts/dejima.sh flash firmware/build/felicity-pm5.bin
+./host/scripts/dejima.sh rcs380 poll 10
+./host/scripts/dejima.sh status
+```
+
+`up` is idempotent. `flash` restarts the proxy after each USB
+re-enumeration. `rcs380` builds the tool with Cargo, copies it with `scp`, and
+starts it with SSH. The script needs `kubectl`, `ssh`, `scp`, and `go`; the
+RC-S380 subcommand also needs `cargo`.
 
 `pm5proxy` is a byte bridge between the serial port and TCP. It serves one
 client at a time, opens the serial port for each client, and does not parse
