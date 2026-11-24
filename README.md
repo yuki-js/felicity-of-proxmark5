@@ -15,15 +15,17 @@ PM5-only ABF reader: FeliCa, ISO14443A, and ISO14443B. Proxmark5 最高の瞬間
 
 ```text
 firmware/                  Rust firmware workspace
-  crates/at32-spl-sys/     AT32 SPL and the thin SPL glue
-  crates/at32-usb-sys/     AT32 USB device library and the CDC shim
-  crates/pm5-hal/          hardware traits and service types
-  crates/pm5-protocol/     host frame codec, TLV info, dispatch, payloads
-  crates/pm5-felica/       FeliCa polling frame builder, parser, and CRC
-  crates/pm5-fpga-sys/     FPGA bitstream, Gowin JTAG, generic HF transport
-  crates/pm5-system/       entry, boot, Rust board sequence, USB, Services
-  crates/pm5-app/          application library and command loop
-  crates/pm5-firmware/     final image, memory.x, entry! invocation
+  platform/               hardware and boot layer
+    at32-spl-sys/         AT32 SPL and the thin SPL glue
+    at32-usb-sys/         AT32 USB device library and the CDC shim
+    pm5-hal/              hardware traits and service types
+    pm5-fpga-sys/         FPGA bitstream, Gowin JTAG, generic HF transport
+    pm5-system/           entry, boot, Rust board sequence, USB, Services
+  application/            host protocol and application logic
+    pm5-protocol/         host frame codec, TLV info, dispatch, payloads
+    pm5-felica/           FeliCa frames, parser, and target profile
+    pm5-app/              application library and command loop
+  pm5-firmware/           final image, memory.x, entry! invocation
 host/                      Go host CLI, proxy, and protocol tests
 reference/oldfirmware/     C reference firmware (read-only)
 docs/for-ai-agents/        design, protocol, and lab notes for AI agents
@@ -34,6 +36,7 @@ docs/for-ai-agents/        design, protocol, and lab notes for AI agents
   dejima-access.md         dejima procedure
 reference/upstream-proxmark3  pinned upstream source for reference
 reference/felica-rs        pinned RC-S380 / FeliCa Rust reference
+tools/check_image.py       firmware image sanity check
 tools/rcs380/              RC-S380 diagnostic CLI (Rust, crates.io felica)
 ```
 
@@ -89,7 +92,8 @@ make build
 ```
 
 `make build` builds `pm5-firmware` and produces
-`firmware/build/felicity-pm5.bin`, linked at `0x08004000`.
+`firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked at
+`0x08004000`.
 
 Once a firmware is flashed and the proxy is running:
 

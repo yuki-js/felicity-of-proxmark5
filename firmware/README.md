@@ -13,14 +13,17 @@ protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
   command loop. It builds the FeliCa polling request and parses the reply.
   It does not own the reset entry or the memory layout.
 - `pm5-protocol` implements `PING`, TLV `GET_INFO`, `POWER_OFF`,
-  `REBOOT_BOOTLOADER`, `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL`
-  dispatch.
-- `pm5-felica` is a `no_std` FeliCa frame builder and parser. It builds the
-  polling request with preamble, timeslot, and CRC, and parses the LSB-first
-  SSC stream with sync search, both polarities, CRC, and false syncs.
+  `REBOOT_BOOTLOADER`, `FPGA_INFO`, `FPGA_SSC_TEST`, `FELICA_POLL`,
+  `FELICA_EMULATE`, and `FPGA_SET_PWM` dispatch.
+- `pm5-felica` is a `no_std` FeliCa frame builder, parser, and fixed target
+  profile. It builds the polling request with preamble, timeslot, and CRC,
+  parses the LSB-first SSC stream with sync search, both polarities, CRC, and
+  false syncs, and answers Request Service, Request Response, and Read Without
+  Encryption.
 - `pm5-fpga-sys` embeds the 221 KB PM5 FPGA bitstream and owns the generic
-  ISO18092 HF transport: field on/off, raw SSC transmit, and capture. It
-  knows nothing about FeliCa frames.
+  ISO18092 HF transport: field on/off, raw SSC transmit, capture, and target
+  listen/send. The HF/SSC implementation is Rust; the C file contains only
+  compile-time layout asserts.
 - `at32-spl-sys` keeps the AT32 SPL and a thin `spl_glue.c` for GPIO macros,
   bitfields, and the PWC/flash inline helpers. `at32-usb-sys` keeps the
   vendor USB device stack behind a CDC shim.
@@ -28,20 +31,20 @@ protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
 ## Layout
 
 ```text
-crates/at32-spl-sys/   AT32 SPL and the thin SPL glue under shim/
-crates/at32-usb-sys/   AT32 USB device library, CDC shim, descriptors
-crates/pm5-hal/        hardware traits and small service types
-crates/pm5-protocol/   host frame codec, TLV GET_INFO, dispatch, payloads
-crates/pm5-felica/     FeliCa polling frame builder, parser, and CRC
-crates/pm5-fpga-sys/   FPGA bitstream, Gowin JTAG, FPGA/SSC C shim
-crates/pm5-system/     entry!, boot, board, USB, Services
-crates/pm5-app/        application library, FelicityApp, command loop
-crates/pm5-firmware/   final binary, memory.x, entry! invocation
+platform/at32-spl-sys/   AT32 SPL and the thin SPL glue under shim/
+platform/at32-usb-sys/   AT32 USB device library, CDC shim, descriptors
+platform/pm5-hal/        hardware traits and small service types
+platform/pm5-fpga-sys/   FPGA bitstream, Gowin JTAG, generic HF transport
+platform/pm5-system/     entry!, boot, board, USB, Services
+application/pm5-protocol/ host frame codec, TLV GET_INFO, dispatch, payloads
+application/pm5-felica/  FeliCa frames, parser, and target profile
+application/pm5-app/     application library, FelicityApp, command loop
+pm5-firmware/            final binary, memory.x, entry! invocation
 ```
 
-The C shims are `crates/at32-spl-sys/shim/spl_glue.c`,
-`crates/at32-usb-sys/shim/usb_cdc.c`, and the files under
-`crates/pm5-fpga-sys/shim/`. They only wrap SPL functions, GPIO macros,
+The C shims are `platform/at32-spl-sys/shim/spl_glue.c`,
+`platform/at32-usb-sys/shim/usb_cdc.c`, and the static-assert file under
+`platform/pm5-fpga-sys/shim/`. They only wrap SPL functions, GPIO macros,
 bitfields, vendor callbacks, and register access. Vendor code is copied under
 each `vendor/` directory; `reference/oldfirmware` is not compiled.
 
@@ -56,10 +59,13 @@ reset
   -> pm5-app: FelicityApp::run
 ```
 
-`pm5-firmware/src/main.rs` is only:
+`pm5-firmware/src/main.rs` keeps the reset entry, and `src/app.rs` constructs
+the application value:
 
 ```rust
-pm5_system::entry!(FelicityApp::new());
+mod app;
+
+pm5_system::entry!(app::create());
 ```
 
 The application sees `Services`: USB bytes, all four LEDs, the button, time,
@@ -73,7 +79,8 @@ rustup target add thumbv7em-none-eabi
 make build
 ```
 
-The output is `build/felicity-pm5.bin`, linked at `0x08004000`.
+The output is `target/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked
+at `0x08004000`.
 
 ## Test
 

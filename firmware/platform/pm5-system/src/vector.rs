@@ -7,7 +7,7 @@
 //! so a handler can be added by defining the same name.
 //!
 //! The names come from the AT32F435 `IRQn_Type` in
-//! `crates/at32-spl-sys/vendor/at32_sys/cmsis/cm4/device_support/at32f435_437.h`
+//! `platform/at32-spl-sys/vendor/at32_sys/cmsis/cm4/device_support/at32f435_437.h`
 //! and match the vendor `startup_at32f435_437.s`. The AT32F435 has no EMAC,
 //! so IRQ 61 and 62 are reserved.
 

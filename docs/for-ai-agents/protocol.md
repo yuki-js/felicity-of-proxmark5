@@ -187,10 +187,10 @@ poll` mode and remains a regression test in `pm5-felica`.
 ## Source of truth
 
 The command numbers are shared by `host/internal/protocol/frame.go` and
-`firmware/crates/pm5-protocol/src/command.rs`. The TLV layout is in
-`firmware/crates/pm5-protocol/src/info.rs` and
+`firmware/application/pm5-protocol/src/command.rs`. The TLV layout is in
+`firmware/application/pm5-protocol/src/info.rs` and
 `host/internal/device/info.go`. The fixed payloads are in
-`firmware/crates/pm5-protocol/src/payload.rs`. The FeliCa parser is in
-`firmware/crates/pm5-felica/src/parser.rs`, and the target profile is in
-`firmware/crates/pm5-felica/src/target/`. Change both sides together and
+`firmware/application/pm5-protocol/src/payload.rs`. The FeliCa parser is in
+`firmware/application/pm5-felica/src/parser.rs`, and the target profile is in
+`firmware/application/pm5-felica/src/target/`. Change both sides together and
 update the tests.

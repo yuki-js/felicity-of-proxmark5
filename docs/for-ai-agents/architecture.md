@@ -206,7 +206,7 @@ power latch, or the C shims.
 
 The frame envelope is defined in [`protocol.md`](protocol.md). The Rust
 command enum and TLV layout live in
-`firmware/crates/pm5-protocol/src/command.rs` and `info.rs`; the Go command
+`firmware/application/pm5-protocol/src/command.rs` and `info.rs`; the Go command
 constants live in `host/internal/protocol/frame.go`. A new command must be
 added to both.
 
@@ -244,14 +244,14 @@ works with both the C and Rust images during the transition.
 
 The PM5 bootrom occupies `0x08000000-0x08003fff` and jumps to
 `0x08004000`. The image links at `0x08004000` with `cortex-m-rt`.
-`crates/pm5-firmware/memory.x` reserves the last 32 bytes of RAM for the
+`pm5-firmware/memory.x` reserves the last 32 bytes of RAM for the
 bootrom common area and sets the initial stack pointer to `0x2007ffd8`,
 matching the C firmware. The 221 KB FPGA bitstream is linked into `.rodata`,
 so the image is about 246 KB.
 
 The target is `thumbv7em-none-eabi` (soft float), matching the C toolchain in
 `reference/oldfirmware/`. The image is a raw `.bin`;
-`firmware/tools/check_image.py` checks the stack pointer, the reset vector,
+`tools/check_image.py` checks the stack pointer, the reset vector,
 and the size before flashing.
 
 ## Rules

@@ -1,15 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/at32-spl-sys",
-    "crates/at32-usb-sys",
-    "crates/pm5-felica",
-    "crates/pm5-fpga-sys",
-    "crates/pm5-hal",
-    "crates/pm5-protocol",
-    "crates/pm5-system",
-    "crates/pm5-app",
-    "crates/pm5-firmware",
+    "platform/at32-spl-sys",
+    "platform/at32-usb-sys",
+    "platform/pm5-fpga-sys",
+    "platform/pm5-hal",
+    "platform/pm5-system",
+    "application/pm5-protocol",
+    "application/pm5-felica",
+    "application/pm5-app",
+    "pm5-firmware",
 ]
 
 [workspace.package]
@@ -18,14 +18,14 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
-at32-spl-sys = { path = "crates/at32-spl-sys" }
-at32-usb-sys = { path = "crates/at32-usb-sys" }
-pm5-felica = { path = "crates/pm5-felica" }
-pm5-fpga-sys = { path = "crates/pm5-fpga-sys" }
-pm5-app = { path = "crates/pm5-app" }
-pm5-hal = { path = "crates/pm5-hal" }
-pm5-protocol = { path = "crates/pm5-protocol" }
-pm5-system = { path = "crates/pm5-system" }
+at32-spl-sys = { path = "platform/at32-spl-sys" }
+at32-usb-sys = { path = "platform/at32-usb-sys" }
+pm5-fpga-sys = { path = "platform/pm5-fpga-sys" }
+pm5-hal = { path = "platform/pm5-hal" }
+pm5-system = { path = "platform/pm5-system" }
+pm5-protocol = { path = "application/pm5-protocol" }
+pm5-felica = { path = "application/pm5-felica" }
+pm5-app = { path = "application/pm5-app" }
 
 [profile.release]
 opt-level = "z"
