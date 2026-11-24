@@ -257,7 +257,7 @@ up() {
 }
 
 flash() {
-    local image=${1:-"$ROOT/firmware/build/felicity-pm5.bin"}
+    local image=${1:-"$ROOT/firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin"}
     [ -f "$image" ] || die "firmware image not found: $image"
     resolve_tools
     if [ ! -x "$CTL_BIN" ] || [ ! -x "$FLASH_BIN" ]; then

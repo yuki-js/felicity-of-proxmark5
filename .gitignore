@@ -11,7 +11,6 @@ reference/oldfirmware/build/
 
 # Rust firmware build output
 firmware/target/
-firmware/build/
 
 # Rust diagnostic tool
 tools/rcs380/target/

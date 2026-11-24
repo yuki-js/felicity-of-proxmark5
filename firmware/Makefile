@@ -1,5 +1,6 @@
 TARGET := thumbv7em-none-eabi
-BUILD := build
+BUILD_DIR := target/$(TARGET)/release
+IMAGE := $(BUILD_DIR)/felicity-pm5.bin
 
 .PHONY: all build clean test
 
@@ -10,10 +11,8 @@ test:
 
 build:
 	cargo build --release -p pm5-firmware --target $(TARGET)
-	mkdir -p $(BUILD)
-	arm-none-eabi-objcopy -O binary target/$(TARGET)/release/felicity-pm5 $(BUILD)/felicity-pm5.bin
-	python3 tools/check_image.py $(BUILD)/felicity-pm5.bin
+	arm-none-eabi-objcopy -O binary $(BUILD_DIR)/felicity-pm5 $(IMAGE)
+	python3 ../tools/check_image.py $(IMAGE)
 
 clean:
 	cargo clean
-	rm -rf $(BUILD)

@@ -49,7 +49,7 @@ opens the local SSH forward, and removes the temporary kubeconfigs after
 
 ```bash
 ./host/scripts/dejima.sh up
-./host/scripts/dejima.sh flash firmware/build/felicity-pm5.bin
+./host/scripts/dejima.sh flash firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
 ./host/scripts/dejima.sh rcs380 poll 10
 ./host/scripts/dejima.sh status
 ```
