@@ -7,37 +7,43 @@ protocol, the FPGA bitstream, the SSC link, and the FeliCa polling path:
   entry, and the flashable `felicity-pm5.bin`.
 - `pm5-system` is the system layer. It owns the power latch, the 288 MHz
   clock, the boot window, USB enumeration, LED A during boot, the bootrom
-  return, and the reset entry macro.
+  return, and the reset entry macro. The board sequence is Rust in
+  `pm5-system/src/board.rs`.
 - `pm5-app` is a library. It implements `Application::run` and the host
-  command loop. It does not own the reset entry or the memory layout.
-- `pm5-protocol` implements `PING`, TLV `GET_INFO`, `REBOOT_BOOTLOADER`,
-  `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL` dispatch.
-- `pm5-felica` is a `no_std` FeliCa frame parser. It handles the LSB-first
-  SSC stream, sync at a bit offset, both polarities, the CRC, and false
-  syncs. It is tested on the host with the captured Tsukuba card response.
-- `pm5-fpga-sys` embeds the 221 KB PM5 FPGA bitstream and owns the Gowin
-  JTAG loader, the FPGA command SPI, and the SSC/DMA capture.
-- `at32-spl-sys` and `at32-usb-sys` keep the AT32 SPL and the vendor USB
-  device stack behind handwritten C shims.
+  command loop. It builds the FeliCa polling request and parses the reply.
+  It does not own the reset entry or the memory layout.
+- `pm5-protocol` implements `PING`, TLV `GET_INFO`, `POWER_OFF`,
+  `REBOOT_BOOTLOADER`, `FPGA_INFO`, `FPGA_SSC_TEST`, and `FELICA_POLL`
+  dispatch.
+- `pm5-felica` is a `no_std` FeliCa frame builder and parser. It builds the
+  polling request with preamble, timeslot, and CRC, and parses the LSB-first
+  SSC stream with sync search, both polarities, CRC, and false syncs.
+- `pm5-fpga-sys` embeds the 221 KB PM5 FPGA bitstream and owns the generic
+  ISO18092 HF transport: field on/off, raw SSC transmit, and capture. It
+  knows nothing about FeliCa frames.
+- `at32-spl-sys` keeps the AT32 SPL and a thin `spl_glue.c` for GPIO macros,
+  bitfields, and the PWC/flash inline helpers. `at32-usb-sys` keeps the
+  vendor USB device stack behind a CDC shim.
 
 ## Layout
 
 ```text
-crates/at32-spl-sys/   AT32 SPL, board C shim, vendor SPL under vendor/
+crates/at32-spl-sys/   AT32 SPL and the thin SPL glue under shim/
 crates/at32-usb-sys/   AT32 USB device library, CDC shim, descriptors
 crates/pm5-hal/        hardware traits and small service types
 crates/pm5-protocol/   host frame codec, TLV GET_INFO, dispatch, payloads
-crates/pm5-felica/     FeliCa polling frame parser and CRC
+crates/pm5-felica/     FeliCa polling frame builder, parser, and CRC
 crates/pm5-fpga-sys/   FPGA bitstream, Gowin JTAG, FPGA/SSC C shim
 crates/pm5-system/     entry!, boot, board, USB, Services
 crates/pm5-app/        application library, FelicityApp, command loop
 crates/pm5-firmware/   final binary, memory.x, entry! invocation
 ```
 
-The C shims are `crates/at32-spl-sys/shim/board.c`,
+The C shims are `crates/at32-spl-sys/shim/spl_glue.c`,
 `crates/at32-usb-sys/shim/usb_cdc.c`, and the files under
-`crates/pm5-fpga-sys/shim/`. Vendor code is copied under each `vendor/`
-directory; `reference/oldfirmware` is not compiled.
+`crates/pm5-fpga-sys/shim/`. They only wrap SPL functions, GPIO macros,
+bitfields, vendor callbacks, and register access. Vendor code is copied under
+each `vendor/` directory; `reference/oldfirmware` is not compiled.
 
 ## Boot and ownership
 
@@ -91,20 +97,15 @@ pm5ctl ping
 pm5ctl info
 pm5ctl fpga-info
 pm5ctl ssc-test felica
+pm5ctl ssc-test sniff
 pm5ctl ssc-test probe
-pm5ctl ssc-test poll
-pm5ctl ssc-test probe-poll
-pm5ctl ssc-test tx-probe
 pm5ctl felica-poll
 pm5ctl power-off   # deliberately cuts power; use only when ready to power on again
 ```
 
-`ssc-test poll` sends one FeliCa poll and returns the raw SSC window.
-`ssc-test probe-poll` sends one poll and returns the envelope window around
-the largest change. `ssc-test tx-probe` streams the envelope while the poll
-is transmitted. These distinguish "no card in the field" from "the reader is
-not transmitting" and from "the demodulator or SSC path is not producing
-bits".
+`ssc-test felica` is the HF reader/listen mode without a poll. `ssc-test sniff`
+and `ssc-test probe` are the passive and envelope diagnostics. `felica-poll`
+builds the polling request in the application and parses the reply.
 
 ## Status
 
@@ -117,6 +118,11 @@ status=0 state=5 len=22 crc=true
 idm=01 13 03 00 e2 23 26 03
 pmm=03 32 42 82 82 47 aa ff
 ```
+
+After the re-architecture, the application builds the polling request and
+`pm5-fpga-sys` only moves raw SSC bytes. The board power latch, clock tree,
+LEDs, button, and delay are Rust in `pm5-system`. The refactored image was
+flashed and verified with three consecutive polls.
 
 `POWER_OFF` and the one-second button power-off are implemented and verified.
 The USB command removed the device from the USB bus after the response. The

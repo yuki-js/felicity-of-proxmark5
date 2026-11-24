@@ -15,13 +15,13 @@ PM5-only ABF reader: FeliCa, ISO14443A, and ISO14443B. Proxmark5 最高の瞬間
 
 ```text
 firmware/                  Rust firmware workspace
-  crates/at32-spl-sys/     AT32 SPL and the board C shim
+  crates/at32-spl-sys/     AT32 SPL and the thin SPL glue
   crates/at32-usb-sys/     AT32 USB device library and the CDC shim
   crates/pm5-hal/          hardware traits and service types
   crates/pm5-protocol/     host frame codec, TLV info, dispatch, payloads
-  crates/pm5-felica/       FeliCa polling frame parser and CRC
-  crates/pm5-fpga-sys/     FPGA bitstream, Gowin JTAG, SSC C shim
-  crates/pm5-system/       entry, boot, board, USB, Services
+  crates/pm5-felica/       FeliCa polling frame builder, parser, and CRC
+  crates/pm5-fpga-sys/     FPGA bitstream, Gowin JTAG, generic HF transport
+  crates/pm5-system/       entry, boot, Rust board sequence, USB, Services
   crates/pm5-app/          application library and command loop
   crates/pm5-firmware/     final image, memory.x, entry! invocation
 host/                      Go host CLI, proxy, and protocol tests
@@ -45,11 +45,13 @@ The Rust firmware now:
 - Answers `PING`, TLV `GET_INFO`, `POWER_OFF`, and `REBOOT_BOOTLOADER`.
 - Loads the 221 KB PM5 FPGA bitstream over Gowin JTAG.
 - Answers `FPGA_INFO` with the Gowin IDCODE, USERCODE, and status.
-- Runs `FPGA_SSC_TEST` in FeliCa, sniff, probe, poll, probe-poll, and tx-probe
-  modes.
-- Implements `FELICA_POLL`: it sends the 212 kbps polling request, captures
-  the raw SSC window, and parses it in Rust with the `pm5-felica` state
-  machine.
+- Runs `FPGA_SSC_TEST` in HF reader, sniff, and probe modes.
+- Implements `FELICA_POLL`: the application builds the 212 kbps polling
+  request, the system sends it through a generic ISO18092 transport, and
+  `pm5-felica` parses the raw SSC window.
+- Owns the board power latch, clock tree, LEDs, button, delay, and bootrom
+  reset in Rust (`pm5-system/src/board.rs`). The C shim only wraps SPL
+  functions, GPIO macros, and bitfields.
 - Powers off when the application button is held for one second and
   released, or when the host sends `POWER_OFF`. The application no longer
   uses a button hold to enter the bootrom.
@@ -96,7 +98,6 @@ go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 fpga-info
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test probe
-go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ssc-test tx-probe
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 felica-poll
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 power-off
 go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader

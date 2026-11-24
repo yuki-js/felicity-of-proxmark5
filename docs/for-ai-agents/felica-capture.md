@@ -35,7 +35,7 @@ idm=01 13 03 00 e2 23 26 03
 pmm=03 32 42 82 82 47 aa ff
 ```
 
-The live raw SSC window from `ssc-test poll` was:
+The live raw SSC window from the pre-refactor `ssc-test poll` diagnostic was:
 
 ```text
 f8 ff ff ff ff ff 6f 92 45 02 04 44 06 06

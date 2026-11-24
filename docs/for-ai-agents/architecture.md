@@ -37,9 +37,9 @@ host protocol (pm5-protocol) frame codec, TLV GET_INFO, dispatch, payloads
       |
 application (pm5-app)        FelicityApp, command loop, FeliCa parser use
       |
-services (pm5-system)        boot, USB, LEDs, button, clock, reboot, power, FPGA, FeliCa
+services (pm5-system)        boot, USB, LEDs, button, clock, reboot, power, FPGA, HF
       |
-HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Power, Fpga, Felica
+HAL traits (pm5-hal)         Usb, Leds, Button, Clock, Reboot, Power, Fpga, Iso18092
       |
 system crates                at32-spl-sys, at32-usb-sys, pm5-fpga-sys
       |
@@ -57,9 +57,10 @@ hide exactly the information the firmware needs.
 
 ## Crates
 
-- `at32-spl-sys`: raw C ABI for the AT32 SPL and the board shim
-  (`shim/board.c`). It owns the power latch, the 288 MHz clock, the GPIOs,
-  the LEDs, the button, and the bootrom common area. `unsafe` stays behind
+- `at32-spl-sys`: raw C ABI for the AT32 SPL and a thin `shim/spl_glue.c`.
+  The glue only wraps GPIO macros, bitfields, and the PWC/flash inline
+  helpers. The power latch, clock tree, GPIO sequencing, LEDs, button, delay,
+  and bootrom common area are Rust in `pm5-system`. `unsafe` stays behind
   this boundary.
 - `at32-usb-sys`: raw C ABI for the vendor AT32 USB device library and the
   CDC shim (`shim/usb_cdc.c`). The C side owns the OTG2 interrupt, endpoint
@@ -68,18 +69,22 @@ hide exactly the information the firmware needs.
 - `pm5-protocol`: `no_std` host frame codec, TLV `GET_INFO`, command enum,
   and dispatch. It has no hardware dependency and is tested on the host.
 - `pm5-system`: `no_std` system layer. It owns the reset entry macro,
-  `boot`, `Application`, and `Services`. It also implements the `pm5-hal`
-  traits for the board and re-exports the entry machinery.
-- `pm5-felica`: `no_std` FeliCa polling parser and CRC. It follows the C
-  reference state machine: LSB-first SSC bytes, sync at a bit offset, both
-  polarities, false-sync resets, and the polling response checks. It has no
-  hardware dependency and is tested on the host.
-- `pm5-fpga-sys`: the FPGA/system C shim. It embeds the 221 KB bitstream,
-  owns the Gowin JTAG loader, the FPGA command SPI, and the SSC/DMA capture,
-  and exposes a narrow Rust API.
+  `boot`, `Application`, `Services`, and the Rust board sequence in
+  `src/board.rs`. It implements the `pm5-hal` traits, including the generic
+  ISO18092 field/transceive transport, and re-exports the entry machinery.
+- `pm5-felica`: `no_std` FeliCa polling frame builder and parser. It builds
+  the preamble, frame, timeslot, and CRC, and follows the C reference parser:
+  LSB-first SSC bytes, sync at a bit offset, both polarities, false-sync
+  resets, and the polling response checks. It has no hardware dependency and
+  is tested on the host.
+- `pm5-fpga-sys`: the FPGA/HF shim. It embeds the 221 KB bitstream, owns the
+  Gowin JTAG loader, the FPGA command SPI, and the SSC/DMA capture. Its Rust
+  API is a generic ISO18092 field/transceive transport; it knows nothing
+  about FeliCa frames.
 - `pm5-app`: the application library. It implements `Application::run`, owns
-  the protocol decoder and response buffer, and uses `pm5-felica` to parse a
-  capture. It does not own the reset entry or the memory layout.
+  the protocol decoder and response buffer, builds the FeliCa polling
+  request, and parses the capture with `pm5-felica`. It does not own the
+  reset entry or the memory layout.
 - `pm5-firmware`: the final image crate. It owns `memory.x` and calls
   `pm5_system::entry!(FelicityApp::new())`. `make build` targets this crate,
   not `pm5-app`.
@@ -89,6 +94,12 @@ The host tools stay in Go.
 C code lives under the `-sys` crates, not next to Rust modules. The rules are
 `vendor/` for copied vendor source and `shim/` for handwritten glue. The
 project does not use `bindgen`; the FFI declarations are handwritten.
+
+A shim function may only call vendor code, access a register, wrap an inline
+or bitfield operation, or convert a type. Frame layouts, command numbers, CRC,
+state machines, retries, and timing policy stay in Rust. The FeliCa polling
+request and CRC used to live in `fpga_ssc.c`; they now live in `pm5-felica`
+and `pm5-app`.
 
 ## Boot and ownership
 
@@ -139,9 +150,9 @@ window, or the USB-error loop.
 - `Reboot`: `reboot_to_bootloader`.
 - `Power`: `power_off`.
 - `Fpga`: `fpga_info` (loads the bitstream if needed) and `ssc_test`.
-- `Felica`: `felica_capture`, which sends one polling request and returns
-  the raw SSC window. The application parses it with `pm5-felica`; the system
-  does not depend on the parser.
+- `Iso18092`: `field_on`, `field_off`, and `transceive`. The application
+  supplies the preamble, frame, and trailing bytes; the system only moves raw
+  SSC bytes. The system does not depend on `pm5-felica`.
 
 `Services::poll` services the system-owned button. The application should
 call it once per main-loop iteration. Holding the button for one second
@@ -170,8 +181,9 @@ works with both the C and Rust images during the transition.
   on the host.
 - `go test ./...` in `host/` covers the Go frame codec, TLV parser, transport,
   proxy, and flash path.
-- The FeliCa parser tests use the captured Tsukuba card response. They cover
-  a byte-aligned stream, bit-shifted streams, both polarities, false syncs,
+- The FeliCa tests cover the polling request builder (preamble, system code,
+  timeslot, CRC) and the parser with the captured Tsukuba card response:
+  byte-aligned streams, bit-shifted streams, both polarities, false syncs,
   and CRC failures. The stream is bit-reversed relative to the decoded frame
   because the FPGA emits the demodulated bits LSB first.
 - `POWER_OFF` dispatch is tested on the host. The USB power-off was exercised
@@ -180,12 +192,11 @@ works with both the C and Rust images during the transition.
 - The live FeliCa capture is a regression test: a 32-byte SSC window with a
   long leading `0xff` run parses to the Tsukuba card IDm and PMm.
 - The FPGA/SSC path is tested on the target with `fpga-info`, `ssc-test`
-  (FeliCa, sniff, probe, poll, probe-poll, tx-probe), and `felica-poll`.
-- `ssc-test poll` reports the raw SSC window. `ssc-test probe-poll` reports
-  the envelope window around the largest change. `ssc-test tx-probe` reports
-  the envelope during the poll transmission. Together they distinguish "the
-  reader is not transmitting", "the card is not in the field", and "the
-  demodulator is not producing bits".
+  (HF reader, sniff, probe), and `felica-poll`. `felica-poll` is the
+  end-to-end test: the application builds the request, the system moves the
+  bytes, and `pm5-felica` parses the reply.
+- The board Rust sequence is verified by booting the image, USB enumeration,
+  `PING`, `info`, and `felica-poll` on the PM5.
 
 ## Memory layout
 
@@ -238,7 +249,8 @@ add risk without helping the card protocols.
 1. Port the pure protocol logic to Rust and test it on the host. Done for the
    host frame and TLV info.
 2. Build a `cortex-m-rt` image at `0x08004000`. Done.
-3. Implement the BSP: clock/PLL, power latch, GPIO. Done.
+3. Implement the BSP: clock/PLL, power latch, GPIO. Done. The board sequence
+   is now Rust in `pm5-system/src/board.rs`; the C side keeps only SPL glue.
 4. Implement USB CDC. Done with the vendor C stack behind a byte pipe.
 5. Wire the host protocol and reach parity with `PING`, `GET_INFO`, and
    `REBOOT_BOOTLOADER`. Done.
@@ -248,9 +260,12 @@ add risk without helping the card protocols.
    verified on the PM5. The USB command removed the device; the button holds
    the intended one second after the SysTick delay fix.
 8. Implement `FELICA_POLL` and the FeliCa frame parser. Done and verified on
-   the PM5: 10/10 polls returned the Tsukuba card IDm and PMm. The live raw
-   SSC window is a regression test in `pm5-felica`.
+   the PM5: 10/10 polls returned the Tsukuba card IDm and PMm. The polling
+   request, CRC, field-on wait, and parsing are in the application and
+   `pm5-felica`; the system has a generic ISO18092 transport.
 9. Add FeliCa read/write commands.
 10. Add ISO14443A/B and ISO 7816-4 APDUs after FeliCa parity.
-11. Delete `reference/oldfirmware/` only after the Rust firmware has been
+11. Continue moving C shim logic into Rust: USB descriptors/ring buffer,
+    FPGA loader, and SSC setup. Keep the Gowin vendor code wrapped.
+12. Delete `reference/oldfirmware/` only after the Rust firmware has been
     stable on the real PM5.

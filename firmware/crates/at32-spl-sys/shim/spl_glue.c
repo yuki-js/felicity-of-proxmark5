@@ -78,6 +78,18 @@ void spl_gpio_input_init(uint8_t port, uint32_t pins, uint8_t pull) {
     gpio_init(gpio_port(port), &init);
 }
 
+void spl_gpio_mux_init(uint8_t port, uint32_t pins, uint8_t pull) {
+    gpio_init_type init;
+
+    gpio_default_para_init(&init);
+    init.gpio_mode = GPIO_MODE_MUX;
+    init.gpio_out_type = GPIO_OUTPUT_PUSH_PULL;
+    init.gpio_pull = (gpio_pull_type)pull;
+    init.gpio_drive_strength = GPIO_DRIVE_STRENGTH_STRONGER;
+    init.gpio_pins = pins;
+    gpio_init(gpio_port(port), &init);
+}
+
 void spl_gpio_mux(uint8_t port, uint8_t source, uint8_t mux) {
     gpio_pin_mux_config(gpio_port(port), (gpio_pins_source_type)source,
                         (gpio_mux_sel_type)mux);

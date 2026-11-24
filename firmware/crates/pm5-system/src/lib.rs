@@ -20,7 +20,6 @@ pub struct System {
 impl System {
     fn init_board() -> Self {
         board::init();
-        pm5_fpga_sys::init();
         Self { usb_ok: false }
     }
 

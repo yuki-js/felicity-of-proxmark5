@@ -40,6 +40,9 @@ unsafe extern "C" {
     /// Initialises pins as inputs.
     pub fn spl_gpio_input_init(port: u8, pins: u32, pull: u8);
 
+    /// Initialises pins in mux mode.
+    pub fn spl_gpio_mux_init(port: u8, pins: u32, pull: u8);
+
     /// Configures the pin mux for one pin source.
     pub fn spl_gpio_mux(port: u8, source: u8, mux: u8);
 
@@ -87,6 +90,12 @@ unsafe extern "C" {
 
     /// Returns the current system clock source.
     pub fn crm_sysclk_switch_status_get() -> u32;
+
+    /// Configures the CLKOUT divider.
+    pub fn crm_clkout_div_set(index: u32, div1: u32, div2: u32);
+
+    /// Selects the CLKOUT1 source.
+    pub fn crm_clock_out1_set(clkout: u32);
 
     /// Recomputes the system core clock.
     pub fn system_core_clock_update();

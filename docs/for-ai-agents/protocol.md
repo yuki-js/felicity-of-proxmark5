@@ -115,25 +115,22 @@ and `status=0x0001f020`.
 `FPGA_SSC_TEST` configures the FPGA for one of these modes and captures bytes
 from the SSC/DMA path:
 
-- mode 0: ISO18092/FeliCa reader/listen, 8-bit SSC
+- mode 0: HF reader/listen without a poll, 8-bit SSC
 - mode 1: HF sniff, 16-bit SSC
 - mode 2: ISO18092 envelope probe, 8-bit SSC
-- mode 3: send one FeliCa poll and return the raw SSC window
-- mode 4: send one FeliCa poll and return the envelope window around the
-  largest change
-- mode 5: stream the probe envelope while the poll is transmitted
 
 A `captured` value greater than zero means the FPGA is clocking the SSC link.
-For modes 3 and 4, `remaining` is the first non-zero offset or the envelope
-window offset. The FPGA mode is turned off before the response is sent.
+The FPGA mode is turned off before the response is sent.
 
-`FELICA_POLL` sends a 212 kbps FeliCa Polling request with timeslot 0, then
-captures the raw SSC window. The Rust `pm5-felica` parser skips leading
-zeros, finds the sync at a bit offset in either polarity, checks the length
-and CRC, and returns IDm and PMm. The response status is 0 for success, 1 for
-no or invalid card response, and 2 for a local FPGA/setup error. `state`,
-`len`, `crc_ok`, and the first raw SSC bytes from the first non-zero sample
-are diagnostics.
+`FELICA_POLL` is an application-level transaction. The application builds
+the 212 kbps polling request, including the preamble, system code, timeslot,
+and CRC. The system's generic ISO18092 transport turns the field on, moves
+the bytes through the SSC, captures the raw window, and turns the field off.
+The Rust `pm5-felica` parser skips leading zeros, finds the sync at a bit
+offset in either polarity, checks the length and CRC, and returns IDm and
+PMm. The response status is 0 for success, 1 for no or invalid card
+response, and 2 for a local FPGA/setup error. `state`, `len`, `crc_ok`, and
+the first raw SSC bytes from the first non-zero sample are diagnostics.
 
 On the PM5, `FPGA_INFO` and all SSC modes run. `FELICA_POLL` returned the
 Tsukuba card response 10 times out of 10:
@@ -144,7 +141,8 @@ idm=01 13 03 00 e2 23 26 03
 pmm=03 32 42 82 82 47 aa ff
 ```
 
-The live 32-byte SSC window from mode 3 is a regression test in `pm5-felica`.
+The live 32-byte SSC window was captured with the pre-refactor `ssc-test
+poll` mode and remains a regression test in `pm5-felica`.
 
 `ISO14443B_REQB` is defined here but not implemented yet.
 

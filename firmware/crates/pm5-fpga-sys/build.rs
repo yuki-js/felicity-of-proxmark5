@@ -44,13 +44,11 @@ fn main() {
     build.include(spl_vendor.join("drivers/inc"));
 
     build.file("vendor/gowin/fpga_gw_jtag.c");
-    build.file("shim/fpga.c");
     build.file("shim/fpga_ssc.c");
 
     build.warnings(false);
     build.compile("pm5_fpga");
 
-    println!("cargo:rerun-if-changed=shim/fpga.c");
     println!("cargo:rerun-if-changed=shim/fpga.h");
     println!("cargo:rerun-if-changed=shim/fpga_ssc.c");
     println!("cargo:rerun-if-changed=shim/fpga_ssc.h");
