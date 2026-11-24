@@ -125,10 +125,11 @@ The FPGA mode is turned off before the response is sent.
 `FELICA_POLL` is an application-level transaction. The application builds
 the 212 kbps polling request, including the preamble, system code, timeslot,
 and CRC. The system's generic ISO18092 transport turns the field on, moves
-the bytes through the SSC, captures the raw window, and turns the field off.
-The Rust `pm5-felica` parser skips leading zeros, finds the sync at a bit
-offset in either polarity, checks the length and CRC, and returns IDm and
-PMm. The response status is 0 for success, 1 for no or invalid card
+the bytes through the SSC, captures a 16 KB raw window, and turns the field
+off. The 16 KB window keeps the field on for about 1.8 s, so a card emulator
+can answer through its USB round trip. The Rust `pm5-felica` parser skips
+leading zeros, finds the sync at a bit offset in either polarity, checks the
+length and CRC, and returns IDm and PMm. The response status is 0 for success, 1 for no or invalid card
 response, and 2 for a local FPGA/setup error. `state`, `len`, `crc_ok`, and
 the first raw SSC bytes from the first non-zero sample are diagnostics.
 
@@ -140,6 +141,18 @@ status=0 state=5 len=22 crc=true
 idm=01 13 03 00 e2 23 26 03
 pmm=03 32 42 82 82 47 aa ff
 ```
+
+With the RC-S380 FeliCa Standard emulator, one poll in 20 returned the
+emulated card:
+
+```text
+status=0 state=5 len=22 crc=true
+idm=01 23 45 67 89 ab cd ef
+pmm=00 01 ff ff ff ff ff ff
+```
+
+The RC-S380 log showed the PM5 polling request and the emulated response.
+The hit rate is still low because the PM5 to RC-S380 RF margin is small.
 
 The live 32-byte SSC window was captured with the pre-refactor `ssc-test
 poll` mode and remains a regression test in `pm5-felica`.

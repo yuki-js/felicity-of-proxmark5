@@ -152,7 +152,9 @@ window, or the USB-error loop.
 - `Fpga`: `fpga_info` (loads the bitstream if needed) and `ssc_test`.
 - `Iso18092`: `field_on`, `field_off`, and `transceive`. The application
   supplies the preamble, frame, and trailing bytes; the system only moves raw
-  SSC bytes. The system does not depend on `pm5-felica`.
+  SSC bytes. The system does not depend on `pm5-felica`. `FELICA_POLL` uses a
+  16 KB receive buffer, which keeps the field on for about 1.8 s so a card
+  emulator can answer through its USB round trip.
 
 `Services::poll` services the system-owned button. The application should
 call it once per main-loop iteration. Holding the button for one second

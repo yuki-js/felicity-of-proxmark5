@@ -124,6 +124,19 @@ After the re-architecture, the application builds the polling request and
 LEDs, button, and delay are Rust in `pm5-system`. The refactored image was
 flashed and verified with three consecutive polls.
 
+The FeliCa response window is now 16 KB of SSC samples, about 1.8 s. With
+the RC-S380 emulator, the PM5 read the emulated card once:
+
+```text
+status=0 state=5 len=22 crc=true
+idm=01 23 45 67 89 ab cd ef
+pmm=00 01 ff ff ff ff ff ff
+```
+
+The RC-S380 response goes through USB and userspace, so the wider window
+lets it arrive before `field_off`. The hit rate is still low because the
+PM5 to RC-S380 RF margin is small.
+
 `POWER_OFF` and the one-second button power-off are implemented and verified.
 The USB command removed the device from the USB bus after the response. The
 button starts the four-LED blink after one second and powers off after

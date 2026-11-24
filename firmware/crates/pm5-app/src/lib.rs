@@ -15,7 +15,7 @@ use pm5_system::{Application, Services};
 pub struct FelicityApp {
     decoder: Decoder,
     output: [u8; 256],
-    raw: [u8; 4096],
+    raw: [u8; 16384],
     last_connected: bool,
 }
 
@@ -25,7 +25,7 @@ impl FelicityApp {
         Self {
             decoder: Decoder::new(),
             output: [0; 256],
-            raw: [0; 4096],
+            raw: [0; 16384],
             last_connected: false,
         }
     }

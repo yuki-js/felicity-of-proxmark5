@@ -59,6 +59,10 @@
 #define FPGA_SWITCH_PIN     GPIO_PINS_5
 
 #define SSC_CAPTURE_BYTES   4096
+/* Upper bound for the byte-at-a-time transceive capture loop. The caller's
+ * buffer length decides when the RF response window ends; this cap only
+ * stops the loop if the SSC stops clocking. */
+#define SSC_TRANSCEIVE_TIMEOUT_ITERS 50000000u
 
 static uint16_t ssc_dma_total_units;
 
@@ -327,7 +331,7 @@ int fpga_hf_transceive(const uint8_t *tx, uint16_t tx_len, uint8_t *rx,
         (void)SSC_SPI->dt;
     }
 
-    for (uint32_t i = 0; i < 10000000 && captured < max_len; i++) {
+    for (uint32_t i = 0; i < SSC_TRANSCEIVE_TIMEOUT_ITERS && captured < max_len; i++) {
         if ((SSC_SPI->sts & SPI_I2S_RDBF_FLAG) == 0) {
             continue;
         }

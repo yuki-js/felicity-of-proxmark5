@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "carrier" => carrier(parse_seconds(&args, 2, 5)?),
         "poll" => poll(parse_seconds(&args, 2, 10)?),
         "emulate" => emulate(),
+        "field" => field(parse_seconds(&args, 2, 10)?),
         _ => {
             usage();
             Ok(())
@@ -39,12 +40,13 @@ fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box
 }
 
 fn usage() {
-    eprintln!("usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate>");
+    eprintln!("usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|field [seconds]>");
     eprintln!();
     eprintln!("  info              show the attached reader");
     eprintln!("  carrier [secs]    turn the RF carrier on for N seconds (default 5)");
     eprintln!("  poll [secs]       poll FeliCa cards for N seconds (default 10)");
     eprintln!("  emulate           emulate a FeliCa Standard card until interrupted");
+    eprintln!("  field [secs]      listen as a target and report whether the initiator field is on");
 }
 
 fn info() -> Result<(), Box<dyn Error>> {
@@ -65,6 +67,43 @@ fn carrier(seconds: u64) -> Result<(), Box<dyn Error>> {
     thread::sleep(Duration::from_secs(seconds));
     device.mute()?;
     println!("carrier off");
+    Ok(())
+}
+
+fn field(seconds: u64) -> Result<(), Box<dyn Error>> {
+    let mut device = open_port100()?;
+    device.chipset().set_target_rf("212F")?;
+    device.chipset().apply_target_defaults()?;
+    // Ask the chipset to report when the initiator field is off. Without
+    // this, an absent field and an absent frame both look like a timeout.
+    device.chipset().configure_target(&[("rf_off_error", 1)])?;
+
+    println!("listening for an initiator field for {seconds}s");
+    let start = Instant::now();
+    let mut last = String::new();
+
+    while start.elapsed() < Duration::from_secs(seconds) {
+        let state = match device.chipset().target_exchange_rf(
+            0,
+            0xFFFF,
+            false,
+            &[],
+            &[],
+            false,
+            false,
+            500,
+            None,
+        ) {
+            Ok(data) => format!("frame {}", hex::encode(data)),
+            Err(err) => format!("{err}"),
+        };
+        if state != last {
+            println!("{state}");
+            last = state;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+
     Ok(())
 }
 
