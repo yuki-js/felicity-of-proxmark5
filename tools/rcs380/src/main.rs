@@ -3,6 +3,8 @@
 //! This is not part of the PM5 firmware. It drives the Sony RC-S380 through
 //! the published `felica` crate.
 
+mod auth;
+mod card;
 mod diagnostics;
 mod emulate;
 mod raw;
@@ -30,6 +32,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         "selftest" => selftest::selftest(),
         "request-service" => diagnostics::request_service(),
         "read" => diagnostics::read(),
+        "dump" => card::dump(),
+        "auth-dump" => auth::dump(args.get(2).map(String::as_str).unwrap_or("data/felica-keys")),
         _ => {
             usage();
             Ok(())
@@ -46,7 +50,7 @@ fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box
 
 fn usage() {
     eprintln!(
-        "usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|selftest|request-service|read>"
+        "usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|selftest|request-service|read|dump|auth-dump [keys_dir]>"
     );
     eprintln!();
     eprintln!("  info              show the attached reader");
@@ -62,4 +66,6 @@ fn usage() {
     eprintln!("  selftest          check the PM5 FeliCa target profile in one session");
     eprintln!("  request-service   poll and request key versions for profile services 000B/0009");
     eprintln!("  read              poll and read block 0 of profile service 0009");
+    eprintln!("  dump              enumerate systems, services, and readable blocks");
+    eprintln!("  auth-dump [dir]   authenticate with the JSONL keys and read blocks");
 }
