@@ -2,6 +2,27 @@
 
 use pm5_platform_api::Platform;
 
+/// Result of a Read Without Encryption transaction.
+pub(crate) struct ReadResult {
+    pub status: u8,
+    pub status_flag1: u8,
+    pub status_flag2: u8,
+    pub block_count: u8,
+    pub blocks: [u8; 128],
+}
+
+impl ReadResult {
+    fn error(status: u8) -> Self {
+        Self {
+            status,
+            status_flag1: 0xff,
+            status_flag2: 0xff,
+            block_count: 0,
+            blocks: [0u8; 128],
+        }
+    }
+}
+
 /// Sends one polling request and parses the captured response.
 pub(crate) fn poll<P: Platform>(
     services: &mut P,
@@ -20,6 +41,62 @@ pub(crate) fn poll<P: Platform>(
     } else {
         pm5_felica::PollResult::hardware_error()
     }
+}
+
+/// Polls a card and reads blocks without encryption.
+pub(crate) fn read<P: Platform>(
+    services: &mut P,
+    system_code: u16,
+    service_code: u16,
+    block_numbers: &[u16],
+    raw: &mut [u8; 16384],
+) -> ReadResult {
+    let poll_request = pm5_felica::poll_request(system_code, 0);
+    if !services.field_on() {
+        return ReadResult::error(2);
+    }
+    services.delay_ms(100);
+
+    let Some(poll_len) = services.transceive(&poll_request, raw) else {
+        services.field_off();
+        return ReadResult::error(2);
+    };
+    let poll = pm5_felica::parse_poll(&raw[..poll_len]);
+    if poll.status != 0 {
+        services.field_off();
+        return ReadResult::error(poll.status);
+    }
+
+    let Some((read_request, read_request_len)) =
+        pm5_felica::read_without_encryption_request(&poll.idm, service_code, block_numbers)
+    else {
+        services.field_off();
+        return ReadResult::error(2);
+    };
+
+    let Some(read_len) = services.transceive(&read_request[..read_request_len], raw) else {
+        services.field_off();
+        return ReadResult::error(2);
+    };
+    services.field_off();
+
+    let Some(response) = pm5_felica::parse_read_without_encryption_response(&raw[..read_len])
+    else {
+        return ReadResult::error(1);
+    };
+
+    let mut out = ReadResult {
+        status: 0,
+        status_flag1: response.status_flag1,
+        status_flag2: response.status_flag2,
+        block_count: response.block_count,
+        blocks: [0u8; 128],
+    };
+    let count = (response.block_count as usize).min(8);
+    for i in 0..count {
+        out.blocks[i * 16..(i + 1) * 16].copy_from_slice(&response.blocks[i]);
+    }
+    out
 }
 
 /// Listens as a FeliCa target and answers the commands in the fixed profile.

@@ -14,13 +14,13 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-read <system_code> <service_code> <block> [block...]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
 	args := flag.Args()
-	if len(args) < 1 || len(args) > 3 {
+	if len(args) < 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -77,6 +77,46 @@ func main() {
 			poll.Status, poll.State, poll.Len, poll.CRCOK, poll.Raw, poll.IDm, poll.PMm)
 		if poll.Status != 0 {
 			fail(fmt.Errorf("FeliCa polling failed (status %d)", poll.Status))
+		}
+	case "felica-read":
+		if len(args) < 4 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		parseHex16 := func(s string) (uint16, error) {
+			value, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimPrefix(s, "0x"), "0X"), 16, 16)
+			return uint16(value), err
+		}
+		systemCode, err := parseHex16(args[1])
+		if err != nil {
+			fail(fmt.Errorf("parse system code %q: %w", args[1], err))
+		}
+		serviceCode, err := parseHex16(args[2])
+		if err != nil {
+			fail(fmt.Errorf("parse service code %q: %w", args[2], err))
+		}
+		blockArgs := args[3:]
+		if len(blockArgs) > 8 {
+			fail(fmt.Errorf("too many blocks: %d > 8", len(blockArgs)))
+		}
+		blocks := make([]uint8, 0, len(blockArgs))
+		for _, arg := range blockArgs {
+			value, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimPrefix(arg, "0x"), "0X"), 16, 8)
+			if err != nil {
+				fail(fmt.Errorf("parse block %q: %w", arg, err))
+			}
+			blocks = append(blocks, uint8(value))
+		}
+		read, err := d.FelicaRead(systemCode, serviceCode, blocks)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("status=%d sf1=0x%02x sf2=0x%02x blocks=%d\n", read.Status, read.StatusFlag1, read.StatusFlag2, len(read.Blocks))
+		for i, block := range read.Blocks {
+			fmt.Printf("block[%d]=% x\n", i, block[:])
+		}
+		if read.Status != 0 || read.StatusFlag1 != 0x00 || read.StatusFlag2 != 0x00 {
+			fail(fmt.Errorf("FeliCa read failed (status=%d sf1=0x%02x sf2=0x%02x)", read.Status, read.StatusFlag1, read.StatusFlag2))
 		}
 	case "felica-emulate":
 		seconds := uint64(1)

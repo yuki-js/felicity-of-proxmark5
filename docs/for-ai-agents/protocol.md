@@ -36,6 +36,7 @@ answered with `0x81`.
 | `0x03` | `0x83` | `POWER_OFF` | empty | implemented |
 | `0x0f` | `0x8f` | `REBOOT_BOOTLOADER` | empty | implemented |
 | `0x10` | `0x90` | `FELICA_POLL` | request: system code u16 LE; response: status u8, state u8, len u16, crc_ok u8, raw_len u8, raw 16, IDm 8, PMm 8 | implemented |
+| `0x11` | `0x91` | `FELICA_READ` | request: system code u16 LE, service code u16 LE, block count u8, block numbers u8[count]; response: status u8, status_flag1 u8, status_flag2 u8, block count u8, then block_count*16 bytes | implemented |
 | `0x20` | `0xA0` | `ISO14443B_REQB` | reserved | reserved |
 | `0x30` | `0xB0` | `FPGA_INFO` | response: idcode, usercode, status (3 × u32 LE) | implemented |
 | `0x31` | `0xB1` | `FPGA_SSC_TEST` | request: mode u8; response: captured u16, remaining u16, 32 sample bytes | implemented |
@@ -66,7 +67,7 @@ Entry types:
 
 The current firmware reports `name=felicity-pm5`, `build=rust`,
 `version=0x00000100`, protocol `0x01` (FeliCa), and commands `0x01`, `0x02`,
-`0x03`, `0x0f`, `0x10`, `0x30`, `0x31`.
+`0x03`, `0x0f`, `0x10`, `0x11`, `0x30`, `0x31`, `0x32`, `0x33`, `0x41`, `0x42`.
 
 The Go host accepts both formats. If the first payload byte is `{`, it
 parses the C reference firmware's JSON:
@@ -134,6 +135,15 @@ leading zeros, finds the sync at a bit offset in either polarity, checks the
 length and CRC, and returns IDm and PMm. The response status is 0 for success, 1 for no or invalid card
 response, and 2 for a local FPGA/setup error. `state`, `len`, `crc_ok`, and
 the first raw SSC bytes from the first non-zero sample are diagnostics.
+
+`FELICA_READ` polls a card with the given system code, then sends a Read
+Without Encryption command (U-MAN 4.4.5) for one service code and an explicit
+block list. The request payload is `system_code` u16 LE, `service_code` u16
+LE, `block_count` u8, and `block_count` block numbers as u8 values. The
+response payload is `status` u8, `status_flag1` u8, `status_flag2` u8,
+`block_count` u8, then `block_count * 16` bytes of block data. `status` uses
+the same 0/1/2 convention as `FELICA_POLL`; `status_flag1` and `status_flag2`
+are the FeliCa Status Flags from the card response.
 
 On the PM5, `FPGA_INFO` and all SSC modes run. `FELICA_POLL` returned the
 Tsukuba card response 10 times out of 10:

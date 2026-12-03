@@ -36,6 +36,7 @@ const (
 	CmdPowerOff         Command = 0x03
 	CmdRebootBootloader Command = 0x0f
 	CmdFelicaPoll       Command = 0x10
+	CmdFelicaRead       Command = 0x11
 	CmdISO14443BReqB    Command = 0x20
 	CmdFPGAInfo         Command = 0x30
 	CmdFPGASSC          Command = 0x31

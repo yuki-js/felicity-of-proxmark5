@@ -3,7 +3,7 @@
 use pm5_platform_api::Platform;
 use pm5_protocol::{
     Command, Dispatch, Frame, dispatch, encode_felica_emulate, encode_felica_poll,
-    encode_fpga_info, encode_fpga_ssc,
+    encode_felica_read, encode_fpga_info, encode_fpga_ssc,
 };
 
 use crate::felica;
@@ -111,6 +111,37 @@ pub(crate) fn handle<P: Platform>(
                 Command::FelicaPoll,
                 sequence,
                 &payload,
+            );
+        }
+        Dispatch::FelicaRead {
+            sequence,
+            system_code,
+            service_code,
+            block_count,
+            blocks,
+        } => {
+            let result = felica::read(
+                services,
+                system_code,
+                service_code,
+                &blocks[..block_count as usize],
+                raw,
+            );
+            let payload = encode_felica_read(
+                result.status,
+                result.status_flag1,
+                result.status_flag2,
+                result.block_count,
+                &result.blocks[..result.block_count as usize * 16],
+            );
+            let payload_len = 4 + result.block_count as usize * 16;
+            reply(
+                services,
+                link,
+                output,
+                Command::FelicaRead,
+                sequence,
+                &payload[..payload_len],
             );
         }
         Dispatch::FelicaEmulate {

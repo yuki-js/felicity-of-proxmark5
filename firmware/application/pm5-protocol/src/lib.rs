@@ -21,7 +21,7 @@ pub use info::{
     INFO_BUILD, INFO_COMMANDS, INFO_FORMAT_VERSION, INFO_NAME, INFO_PROTOCOLS, INFO_VERSION,
     encode_info,
 };
-pub use payload::{encode_felica_emulate, encode_felica_poll, encode_fpga_info, encode_fpga_ssc};
+pub use payload::{encode_felica_emulate, encode_felica_poll, encode_felica_read, encode_fpga_info, encode_fpga_ssc};
 
 #[cfg(test)]
 extern crate std;

@@ -37,6 +37,19 @@ pub enum Dispatch {
         /// System code from the request payload, defaulting to 0xFFFF.
         system_code: u16,
     },
+    /// Poll a FeliCa card and read blocks without encryption.
+    FelicaRead {
+        /// Request sequence number.
+        sequence: u8,
+        /// System code from the request payload, defaulting to 0xFFFF.
+        system_code: u16,
+        /// Service code to read.
+        service_code: u16,
+        /// Number of block numbers in `blocks`.
+        block_count: u8,
+        /// Block numbers to read, valid up to `block_count`.
+        blocks: [u16; 8],
+    },
     /// Listen as a FeliCa target and reply with `FELICA_EMULATE`.
     FelicaEmulate {
         /// Request sequence number.
@@ -81,7 +94,7 @@ pub fn dispatch(request: &Frame) -> Dispatch {
                 .expect("empty response always fits"),
         ),
         Command::GetInfo => {
-            let mut payload = [0u8; 64];
+            let mut payload = [0u8; 96];
             let len = encode_info(&mut payload).expect("info response always fits");
             Dispatch::Reply(
                 Frame::response(Command::GetInfo, request.sequence, &payload[..len])
@@ -113,6 +126,29 @@ pub fn dispatch(request: &Frame) -> Dispatch {
             Dispatch::FelicaPoll {
                 sequence: request.sequence,
                 system_code,
+            }
+        }
+        Command::FelicaRead => {
+            let payload = request.payload();
+            if payload.len() < 5 {
+                return Dispatch::Ignore;
+            }
+            let system_code = u16::from_le_bytes([payload[0], payload[1]]);
+            let service_code = u16::from_le_bytes([payload[2], payload[3]]);
+            let block_count = payload[4] as usize;
+            if block_count == 0 || block_count > 8 || payload.len() != 5 + block_count {
+                return Dispatch::Ignore;
+            }
+            let mut blocks = [0u16; 8];
+            for (i, block) in blocks.iter_mut().take(block_count).enumerate() {
+                *block = u16::from(payload[5 + i]);
+            }
+            Dispatch::FelicaRead {
+                sequence: request.sequence,
+                system_code,
+                service_code,
+                block_count: block_count as u8,
+                blocks,
             }
         }
         Command::FelicaEmulate => {
@@ -300,5 +336,35 @@ mod tests {
                 system_code: 0xffff
             }
         ));
+    }
+
+    #[test]
+    fn felica_read_parses_payload() {
+        let request = Frame::request(
+            Command::FelicaRead,
+            20,
+            &[0x34, 0x12, 0x0b, 0x00, 2, 0, 1],
+        )
+        .unwrap();
+        match dispatch(&request) {
+            Dispatch::FelicaRead {
+                sequence,
+                system_code,
+                service_code,
+                block_count,
+                blocks,
+            } => {
+                assert_eq!(sequence, 20);
+                assert_eq!(system_code, 0x1234);
+                assert_eq!(service_code, 0x000b);
+                assert_eq!(block_count, 2);
+                assert_eq!(blocks[0], 0);
+                assert_eq!(blocks[1], 1);
+            }
+            other => panic!("unexpected dispatch: {other:?}"),
+        }
+
+        let bad = Frame::request(Command::FelicaRead, 21, &[0x00, 0x00]).unwrap();
+        assert!(matches!(dispatch(&bad), Dispatch::Ignore));
     }
 }
