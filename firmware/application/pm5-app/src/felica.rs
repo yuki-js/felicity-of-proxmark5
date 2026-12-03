@@ -2,6 +2,21 @@
 
 use pm5_platform_api::Platform;
 
+/// Target SSC clock ticks in one second at 212 kbps.
+const TICKS_PER_SECOND: u32 = 212_000;
+
+/* U-MAN: the Polling response time (A) is 512 bit periods. Subtract the
+ * upstream air-to-ARM and ARM-to-air delays so the preamble starts at A. */
+const SLOT0_TICKS: u32 = 512 - 5;
+
+/* U-MAN 2.3.4 bounds Request Service, Request Response, and Read Without
+ * Encryption by the matching PMm response-time byte, not by a time slot.
+ * The profile sets every PMm timing byte to ffh, which allows at least about
+ * 155 ms for a one-item command; the slot-0 start (~2.4 ms) is well inside
+ * that. Keeping one delay also leaves the slot offset knob affecting only
+ * Polling. */
+const COMMAND_TICKS: u32 = SLOT0_TICKS;
+
 /// Sends one polling request and parses the captured response.
 pub(crate) fn poll<P: Platform>(
     services: &mut P,
@@ -22,65 +37,138 @@ pub(crate) fn poll<P: Platform>(
     }
 }
 
-/// Listens as a FeliCa target and answers the commands in the fixed profile.
-pub(crate) fn run_emulate<P: Platform>(
-    services: &mut P,
-    seconds: u8,
+/// A FeliCa target that answers the default card profile without blocking.
+///
+/// The application starts it at boot and feeds it a slice of every main-loop
+/// iteration. A command that needs the reader stops it and the main loop
+/// starts it again afterwards.
+pub(crate) struct Emulator {
+    session: pm5_felica::TargetSession,
+    parser: pm5_felica::FelicaParser,
     slot_offset: i16,
-) -> (u16, u16) {
-    /* U-MAN: the Polling response time (A) is 512 bit periods. Subtract the
-     * upstream air-to-ARM and ARM-to-air delays so the preamble starts at A. */
-    const SLOT0_TICKS: u32 = 512 - 5;
-    /* U-MAN 2.3.4 bounds Request Service, Request Response, and Read Without
-     * Encryption by the matching PMm response-time byte, not by a time slot.
-     * The profile sets every PMm timing byte to ffh, which allows at least
-     * about 155 ms for a one-item command; the slot-0 start (~2.4 ms) is well
-     * inside that. Keeping one delay also leaves the slot_offset knob affecting
-     * only Polling. */
-    const COMMAND_TICKS: u32 = SLOT0_TICKS;
-    const TICKS_PER_SECOND: u32 = 212_000;
+    active: bool,
+    requests: u16,
+    responses: u16,
+}
 
-    if !services.target_start() {
-        return (0, 0);
+impl Emulator {
+    /// Creates an inactive emulator over the default profile.
+    pub(crate) fn new() -> Self {
+        Self {
+            session: pm5_felica::TargetSession::new(crate::default_profile::student_card()),
+            parser: pm5_felica::FelicaParser::new(),
+            slot_offset: 0,
+            active: false,
+            requests: 0,
+            responses: 0,
+        }
     }
 
-    let mut session =
-        pm5_felica::TargetSession::new(crate::default_profile::student_card());
-    let start = services.target_clock();
-    let deadline = seconds as u32 * TICKS_PER_SECOND;
-    let mut parser = pm5_felica::FelicaParser::new();
-    let mut requests = 0u16;
-    let mut responses = 0u16;
+    /// Returns true while target mode is listening.
+    pub(crate) fn active(&self) -> bool {
+        self.active
+    }
 
-    while services.target_clock().wrapping_sub(start) < deadline {
+    /// Starts target mode and resets the session to the default profile.
+    pub(crate) fn start<P: Platform>(&mut self, services: &mut P) -> bool {
+        if self.active {
+            return true;
+        }
+        self.session = pm5_felica::TargetSession::new(crate::default_profile::student_card());
+        self.parser.reset();
+        self.active = services.target_start();
+        self.active
+    }
+
+    /// Stops target mode.
+    pub(crate) fn stop<P: Platform>(&mut self, services: &mut P) {
+        if self.active {
+            services.target_stop();
+        }
+        self.active = false;
+    }
+
+    /// Returns the request and response counts since the last reset.
+    pub(crate) fn counts(&self) -> (u16, u16) {
+        (self.requests, self.responses)
+    }
+
+    /// Clears the request and response counts.
+    pub(crate) fn reset_counts(&mut self) {
+        self.requests = 0;
+        self.responses = 0;
+    }
+
+    /// Sets the Polling slot offset in SSC ticks.
+    pub(crate) fn set_slot_offset(&mut self, slot_offset: i16) {
+        self.slot_offset = slot_offset;
+    }
+
+    /// Drains the target receive buffer for about `ms` milliseconds.
+    ///
+    /// The loop spins on the non-blocking target read so no demodulated byte
+    /// is lost between main-loop iterations.
+    pub(crate) fn run_for<P: Platform>(&mut self, services: &mut P, ms: u32) {
+        if !self.active {
+            return;
+        }
+        let start = services.target_clock();
+        let span = ms.saturating_mul(TICKS_PER_SECOND / 1000);
+        while services.target_clock().wrapping_sub(start) < span {
+            self.poll_once(services);
+        }
+    }
+
+    fn poll_once<P: Platform>(&mut self, services: &mut P) {
         let Some((byte, clock)) = services.target_read() else {
-            continue;
+            return;
         };
 
-        parser.feed(byte);
-        if parser.state() != pm5_felica::State::Full {
-            continue;
+        self.parser.feed(byte);
+        if self.parser.state() != pm5_felica::State::Full {
+            return;
         }
 
-        if parser.crc_ok() {
-            let frame = &parser.frame()[..parser.len() as usize];
-            let reply = session.handle(frame);
-
-            if let Some(reply) = reply {
-                requests = requests.saturating_add(1);
+        if self.parser.crc_ok() {
+            let frame = &self.parser.frame()[..self.parser.len() as usize];
+            if let Some(reply) = self.session.handle(frame) {
+                self.requests = self.requests.saturating_add(1);
                 let delta = if reply.polling {
-                    (SLOT0_TICKS as i32 + slot_offset as i32).max(0) as u32
+                    (SLOT0_TICKS as i32 + self.slot_offset as i32).max(0) as u32
                 } else {
                     COMMAND_TICKS
                 };
                 if services.target_send_at(clock.wrapping_add(delta), &reply.frame[..reply.len]) {
-                    responses = responses.saturating_add(1);
+                    self.responses = self.responses.saturating_add(1);
                 }
             }
         }
-        parser.reset();
+        self.parser.reset();
+    }
+}
+
+/// Runs the target for `seconds` seconds and returns the request and response
+/// counts.
+pub(crate) fn run_emulate<P: Platform>(
+    emulator: &mut Emulator,
+    services: &mut P,
+    seconds: u8,
+    slot_offset: i16,
+) -> (u16, u16) {
+    emulator.stop(services);
+    emulator.set_slot_offset(slot_offset);
+    emulator.reset_counts();
+    if !emulator.start(services) {
+        return (0, 0);
     }
 
-    services.target_stop();
-    (requests, responses)
+    let start = services.target_clock();
+    let deadline = seconds as u32 * TICKS_PER_SECOND;
+    while services.target_clock().wrapping_sub(start) < deadline {
+        emulator.poll_once(services);
+    }
+
+    let counts = emulator.counts();
+    emulator.stop(services);
+    counts
 }

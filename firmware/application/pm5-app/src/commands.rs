@@ -6,7 +6,7 @@ use pm5_protocol::{
     encode_fpga_info, encode_fpga_ssc,
 };
 
-use crate::felica;
+use crate::felica::{self, Emulator};
 
 /// The transport a request arrived on.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,7 @@ fn reply<P: Platform>(
 }
 
 pub(crate) fn handle<P: Platform>(
+    emulator: &mut Emulator,
     services: &mut P,
     link: Link,
     output: &mut [u8; 256],
@@ -93,6 +94,9 @@ pub(crate) fn handle<P: Platform>(
             sequence,
             system_code,
         } => {
+            /* The reader needs the FPGA modulation mode, so stop the target
+             * for the transaction. The main loop starts it again. */
+            emulator.stop(services);
             let result = felica::poll(services, system_code, raw);
             let payload = encode_felica_poll(
                 result.status,
@@ -118,7 +122,8 @@ pub(crate) fn handle<P: Platform>(
             seconds,
             slot_offset,
         } => {
-            let (requests, responses) = felica::run_emulate(services, seconds, slot_offset);
+            let (requests, responses) =
+                felica::run_emulate(emulator, services, seconds, slot_offset);
             let payload = encode_felica_emulate(requests, responses);
             reply(
                 services,
