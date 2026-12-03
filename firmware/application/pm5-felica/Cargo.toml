@@ -6,3 +6,4 @@ license.workspace = true
 description = "FeliCa frame parser and polling diagnostics"
 
 [dependencies]
+crc = "3.4"

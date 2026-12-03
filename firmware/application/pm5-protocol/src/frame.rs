@@ -1,6 +1,10 @@
 //! Host protocol frame encoding, decoding, and streaming resynchronisation.
 
+use crc::{CRC_16_IBM_3740, Crc};
+
 use super::command::Command;
+
+const CRC: Crc<u16> = Crc::<u16>::new(&CRC_16_IBM_3740);
 
 /// First magic byte.
 pub const MAGIC0: u8 = 0xa5;
@@ -153,18 +157,7 @@ impl Frame {
 
 /// CRC-16/CCITT-FALSE: polynomial 0x1021, initial value 0xFFFF, no final XOR.
 pub fn crc16_ccitt_false(data: &[u8]) -> u16 {
-    let mut crc = 0xffffu16;
-    for &byte in data {
-        crc ^= (byte as u16) << 8;
-        for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 {
-                (crc << 1) ^ 0x1021
-            } else {
-                crc << 1
-            };
-        }
-    }
-    crc
+    CRC.checksum(data)
 }
 
 // The frame is 4 KiB by design. The firmware has no allocator, so boxing

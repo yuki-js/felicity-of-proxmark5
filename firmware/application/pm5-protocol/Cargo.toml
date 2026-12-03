@@ -6,3 +6,4 @@ license.workspace = true
 description = "Host <-> felicity-pm5 frame protocol and TLV info"
 
 [dependencies]
+crc = "3.4"

@@ -19,6 +19,9 @@ use at32_spl_sys::{
     usart_dma_receiver_enable, usart_enable, usart_flag_get, usart_init,
     usart_parity_selection_config, usart_receiver_enable, usart_transmitter_enable,
 };
+use crc::{CRC_16_IBM_3740, Crc, Digest};
+
+const BWM_CRC: Crc<u16> = Crc::<u16>::new(&CRC_16_IBM_3740);
 
 const RX_RING_SZ: usize = 16 * 1024;
 const HOST_RING_SZ: usize = 4096;
@@ -50,21 +53,8 @@ fn uart4() -> *mut core::ffi::c_void {
     UART4_BASE as *mut core::ffi::c_void
 }
 
-fn crc16_update(mut crc: u16, byte: u8) -> u16 {
-    crc ^= (byte as u16) << 8;
-    for _ in 0..8 {
-        crc = if crc & 0x8000 != 0 {
-            (crc << 1) ^ 0x1021
-        } else {
-            crc << 1
-        };
-    }
-    crc
-}
-
 fn crc16(data: &[u8]) -> u16 {
-    data.iter()
-        .fold(0xffffu16, |crc, &byte| crc16_update(crc, byte))
+    BWM_CRC.checksum(data)
 }
 
 fn configure_uart_base(baud: u32) {
@@ -218,7 +208,7 @@ struct Parser {
     command: u16,
     length: u16,
     position: usize,
-    crc_calc: u16,
+    crc: Digest<'static, u16>,
     crc_recv: u16,
     payload: [u8; FRAME_MAX],
 }
@@ -231,7 +221,7 @@ impl Parser {
             command: 0,
             length: 0,
             position: 0,
-            crc_calc: 0xffff,
+            crc: BWM_CRC.digest(),
             crc_recv: 0,
             payload: [0; FRAME_MAX],
         }
@@ -240,6 +230,7 @@ impl Parser {
     fn reset(&mut self) {
         self.state = State::Header1;
         self.position = 0;
+        self.crc = BWM_CRC.digest();
     }
 
     fn feed(&mut self, byte: u8, host: &mut HostRing, link: &mut LinkState) {
@@ -247,7 +238,8 @@ impl Parser {
             State::Header1 => {
                 if byte == BWM_HDR_BCAST_1 || byte == BWM_HDR_RESP_1 {
                     self.header = byte;
-                    self.crc_calc = crc16_update(0xffff, byte);
+                    self.crc = BWM_CRC.digest();
+                    self.crc.update(&[byte]);
                     self.state = State::Header2;
                 }
             }
@@ -258,7 +250,7 @@ impl Parser {
                     BWM_HDR_RESP_2
                 };
                 if byte == expected {
-                    self.crc_calc = crc16_update(self.crc_calc, byte);
+                    self.crc.update(&[byte]);
                     self.state = State::CommandLow;
                 } else {
                     self.reset();
@@ -266,22 +258,22 @@ impl Parser {
             }
             State::CommandLow => {
                 self.command = byte as u16;
-                self.crc_calc = crc16_update(self.crc_calc, byte);
+                self.crc.update(&[byte]);
                 self.state = State::CommandHigh;
             }
             State::CommandHigh => {
                 self.command |= (byte as u16) << 8;
-                self.crc_calc = crc16_update(self.crc_calc, byte);
+                self.crc.update(&[byte]);
                 self.state = State::LengthLow;
             }
             State::LengthLow => {
                 self.length = byte as u16;
-                self.crc_calc = crc16_update(self.crc_calc, byte);
+                self.crc.update(&[byte]);
                 self.state = State::LengthHigh;
             }
             State::LengthHigh => {
                 self.length |= (byte as u16) << 8;
-                self.crc_calc = crc16_update(self.crc_calc, byte);
+                self.crc.update(&[byte]);
                 if self.length as usize > FRAME_MAX {
                     self.reset();
                 } else {
@@ -294,7 +286,7 @@ impl Parser {
                     self.payload[self.position] = byte;
                 }
                 self.position += 1;
-                self.crc_calc = crc16_update(self.crc_calc, byte);
+                self.crc.update(&[byte]);
                 if self.position >= self.length as usize {
                     self.state = State::CrcLow;
                 }
@@ -305,7 +297,7 @@ impl Parser {
             }
             State::CrcHigh => {
                 self.crc_recv |= (byte as u16) << 8;
-                if self.crc_recv == self.crc_calc {
+                if self.crc_recv == self.crc.clone().finalize() {
                     self.on_frame(host, link);
                 }
                 self.reset();
