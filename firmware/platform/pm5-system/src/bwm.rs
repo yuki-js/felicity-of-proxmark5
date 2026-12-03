@@ -20,6 +20,7 @@ use at32_spl_sys::{
     usart_parity_selection_config, usart_receiver_enable, usart_transmitter_enable,
 };
 use crc::{CRC_16_IBM_3740, Crc, Digest};
+use heapless::Deque;
 
 const BWM_CRC: Crc<u16> = Crc::<u16>::new(&CRC_16_IBM_3740);
 
@@ -323,47 +324,39 @@ impl Parser {
 }
 
 struct HostRing {
-    buffer: [u8; HOST_RING_SZ],
-    head: usize,
-    tail: usize,
+    buffer: Deque<u8, HOST_RING_SZ>,
 }
 
 impl HostRing {
     fn new() -> Self {
         Self {
-            buffer: [0; HOST_RING_SZ],
-            head: 0,
-            tail: 0,
+            buffer: Deque::new(),
         }
     }
 
     fn free(&self) -> usize {
-        if self.head >= self.tail {
-            HOST_RING_SZ - (self.head - self.tail)
-        } else {
-            self.tail - self.head
-        }
+        HOST_RING_SZ - self.buffer.len()
     }
 
     fn push(&mut self, data: &[u8]) {
         if data.len() > self.free() {
             /* A partial host frame is useless. Drop the backlog and let the
              * application decoder resynchronise on the magic. */
-            self.head = 0;
-            self.tail = 0;
+            self.buffer.clear();
             return;
         }
         for &byte in data {
-            self.buffer[self.head] = byte;
-            self.head = (self.head + 1) % HOST_RING_SZ;
+            let _ = self.buffer.push_back(byte);
         }
     }
 
     fn read(&mut self, out: &mut [u8]) -> usize {
         let mut count = 0usize;
-        while count < out.len() && self.tail != self.head {
-            out[count] = self.buffer[self.tail];
-            self.tail = (self.tail + 1) % HOST_RING_SZ;
+        while count < out.len() {
+            let Some(byte) = self.buffer.pop_front() else {
+                break;
+            };
+            out[count] = byte;
             count += 1;
         }
         count

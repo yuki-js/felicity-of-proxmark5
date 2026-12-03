@@ -8,6 +8,7 @@ license.workspace = true
 at32-spl-sys = { workspace = true }
 at32-usb-sys = { workspace = true }
 crc = "3.4"
+heapless = "0.9"
 pm5-fpga-sys = { workspace = true }
 cortex-m = "0.7"
 cortex-m-rt = { version = "0.7", features = ["device"] }
