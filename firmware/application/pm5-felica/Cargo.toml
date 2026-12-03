@@ -7,3 +7,6 @@ description = "FeliCa frame parser and polling diagnostics"
 
 [dependencies]
 crc = "3.4"
+
+[dev-dependencies]
+proptest = "1.12"

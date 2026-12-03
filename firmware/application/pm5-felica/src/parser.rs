@@ -215,3 +215,19 @@ impl FelicaParser {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn parser_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..=4096)) {
+            let mut parser = FelicaParser::new();
+            for &byte in &bytes {
+                parser.feed(byte);
+            }
+        }
+    }
+}
