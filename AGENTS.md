@@ -5,6 +5,9 @@
 - PM5 only. ABF: ISO14443A, ISO14443B, and FeliCa at 212 kbps, with ISO 7816-4
   short APDUs for ISO14443B.
 - DEP and NDEF are logical layers; they are not implemented yet.
+- BWM (BLE/WiFi) and battery management are in scope for the standalone
+  FeliCa emulator. The BWM ESP firmware is a separate image and is not built
+  from this repository.
 - No PM3, PM3 NG, `pm3` client, LF, iCLASS, Legic, or ISO15693.
 - `reference/upstream-proxmark3`, `reference/felica-rs`, and
   `reference/oldfirmware` are read-only.
@@ -31,9 +34,14 @@
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
-- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, read the
-  known-failure section in `docs/for-ai-agents/dejima-access.md` before
-  changing anything.
+- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, apply the
+  device-node fix in section 7 of `docs/for-ai-agents/dejima-access.md`
+  (`sudo -n chmod 666 /dev/ttyACM0`) and retry. This SSH-only `chmod` is
+  permanently allowed.
+- Flash the PM5 only by section 9 of `docs/for-ai-agents/dejima-access.md`.
+  Build the image on devpod, enter the bootrom with `pm5ctl
+  reboot-bootloader`, and run `pm5flash` on devpod through the proxy. Never
+  use `kubectl exec` or `kubectl cp`.
 - Keep the project PM5-only and PM3-free.
 - Reach parity with `reference/oldfirmware/` for FeliCa and the existing host
   commands before adding ISO14443A/B or APDU.
@@ -56,8 +64,10 @@
   report.
 - Run any other command in dejima, including browsing files, reading logs,
   installing packages, reading `/dev/ttyACM0`, changing configuration, or
-  deleting the Job/Pod. The only exceptions are the SSH-only proxy start and
-  the SSH-only RC-S380 procedure in the dejima-access document.
+  deleting the Job/Pod. The only exceptions are the SSH-only proxy start, the
+  SSH-only device-node `chmod` in section 7, the SSH-only RC-S380 procedure in
+  section 8, and the SSH-only firmware flashing procedure in section 9 of the
+  dejima-access document.
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.

@@ -12,6 +12,7 @@ mod gpio;
 mod spi;
 mod system;
 mod tmr;
+mod usart;
 
 pub use crm::*;
 pub use dma::*;
@@ -19,3 +20,4 @@ pub use gpio::*;
 pub use spi::*;
 pub use system::*;
 pub use tmr::*;
+pub use usart::*;

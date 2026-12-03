@@ -53,6 +53,16 @@ pub enum Dispatch {
         /// 12-bit PWM low-count.
         duty: u16,
     },
+    /// Report the BWM transport state.
+    BwmStatus {
+        /// Request sequence number.
+        sequence: u8,
+    },
+    /// Report battery and charger telemetry.
+    BatteryStatus {
+        /// Request sequence number.
+        sequence: u8,
+    },
 }
 
 /// Dispatches one request frame.
@@ -131,6 +141,12 @@ pub fn dispatch(request: &Frame) -> Dispatch {
                 duty,
             }
         }
+        Command::BwmStatus => Dispatch::BwmStatus {
+            sequence: request.sequence,
+        },
+        Command::BatteryStatus => Dispatch::BatteryStatus {
+            sequence: request.sequence,
+        },
         _ => Dispatch::Ignore,
     }
 }

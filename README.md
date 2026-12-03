@@ -8,8 +8,9 @@ PM5-only ABF reader: FeliCa, ISO14443A, and ISO14443B. Proxmark5 最高の瞬間
 - FeliCa at 212 kbps.
 - ISO14443A and ISO14443B at 106 kbps.
 - ISO 7816-4 short APDUs for ISO14443B cards.
+- BWM (BLE/WiFi) and battery management for the standalone FeliCa emulator.
 - DEP and NDEF are logical layers; they are not implemented yet.
-- No Proxmark3 compatibility, LF, iCLASS, Legic, ISO15693, BWM, or CEP.
+- No Proxmark3 compatibility, LF, iCLASS, Legic, ISO15693, or CEP.
 
 ## Layout
 

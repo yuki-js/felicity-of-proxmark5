@@ -41,6 +41,8 @@ const (
 	CmdFPGASSC          Command = 0x31
 	CmdFelicaEmulate    Command = 0x32
 	CmdFPGASetPWM       Command = 0x33
+	CmdBwmStatus        Command = 0x41
+	CmdBatteryStatus    Command = 0x42
 	responseFlag        Command = 0x80
 )
 

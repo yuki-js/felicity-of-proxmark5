@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -149,6 +149,24 @@ func main() {
 		}
 		fmt.Printf("mode=%d captured=%d remaining=%d min=%d max=%d spread=%d sample=% x\n",
 			mode, ssc.Captured, ssc.Remaining, sampleMin, sampleMax, int(sampleMax)-int(sampleMin), ssc.Sample)
+	case "bwm-status":
+		status, err := d.BwmStatus()
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("available=%t connected=%t baud=%d\n",
+			status.Available, status.Connected, status.Baud)
+	case "battery":
+		status, err := d.BatteryStatus()
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("gauge=%t gauge_before=%t charger=%t fet_dis=%t gauge_stage=%d soc=%d%% voltage=%dmV current=%dmA remaining=%dmAh full=%dmAh temp=%.1fC charge=%d fault=0x%02x vchg=%dmV\n",
+			status.Flags&1 != 0, status.Flags&8 != 0, status.Flags&2 != 0, status.Flags&4 != 0,
+			status.GaugeStage, status.SOCPct,
+			status.VoltageMV, status.CurrentMA, status.RemainingMAH,
+			status.FullChargeMAH, float64(status.TempC10)/10.0,
+			status.ChargeStatus, status.ChargerFault, status.VChgMV)
 	case "reboot-bootloader":
 		if err := d.RebootBootloader(); err != nil {
 			fail(err)

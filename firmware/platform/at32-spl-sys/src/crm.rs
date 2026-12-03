@@ -1,5 +1,14 @@
 //! Clock and reset control from `at32f435_437_crm.h`.
 
+/// `CRM_GPIOA_PERIPH_CLOCK`: MAKE_VALUE(0x30, 0).
+pub const CRM_GPIOA_PERIPH_CLOCK: u32 = 0x0030_0000;
+/// `CRM_GPIOC_PERIPH_CLOCK`: MAKE_VALUE(0x30, 2).
+pub const CRM_GPIOC_PERIPH_CLOCK: u32 = 0x0030_0002;
+/// `CRM_UART4_PERIPH_CLOCK`: MAKE_VALUE(0x40, 19).
+pub const CRM_UART4_PERIPH_CLOCK: u32 = 0x0040_0013;
+/// `CRM_DMA1_PERIPH_CLOCK`: MAKE_VALUE(0x30, 22).
+pub const CRM_DMA1_PERIPH_CLOCK: u32 = 0x0030_0016;
+
 unsafe extern "C" {
     /// Resets the CRM registers.
     pub fn crm_reset();

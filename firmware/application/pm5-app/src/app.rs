@@ -3,11 +3,12 @@
 use pm5_platform_api::{Led, Platform};
 use pm5_protocol::Decoder;
 
-use crate::commands;
+use crate::commands::{self, Link};
 
 /// The felicity-pm5 application.
 pub struct FelicityApp {
-    decoder: Decoder,
+    usb_decoder: Decoder,
+    bwm_decoder: Decoder,
     output: [u8; 256],
     raw: [u8; 16384],
     last_connected: bool,
@@ -17,7 +18,8 @@ impl FelicityApp {
     /// Creates the application state.
     pub fn new() -> Self {
         Self {
-            decoder: Decoder::new(),
+            usb_decoder: Decoder::new(),
+            bwm_decoder: Decoder::new(),
             output: [0; 256],
             raw: [0; 16384],
             last_connected: false,
@@ -40,12 +42,22 @@ impl FelicityApp {
             }
 
             let mut buf = [0u8; 64];
+
             let n = services.read(&mut buf);
             if n > 0 {
                 let output = &mut self.output;
                 let raw = &mut self.raw;
-                self.decoder.feed(&buf[..n], |frame| {
-                    commands::handle(services, output, raw, &frame)
+                self.usb_decoder.feed(&buf[..n], |frame| {
+                    commands::handle(services, Link::Usb, output, raw, &frame)
+                });
+            }
+
+            let n = services.bwm_read(&mut buf);
+            if n > 0 {
+                let output = &mut self.output;
+                let raw = &mut self.raw;
+                self.bwm_decoder.feed(&buf[..n], |frame| {
+                    commands::handle(services, Link::Bwm, output, raw, &frame)
                 });
             }
 

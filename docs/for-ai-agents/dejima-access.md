@@ -112,11 +112,7 @@ ssh -p 22 user@dejima.aok.svc.cluster.local \
   'lsusb; ls -l /dev/ttyACM0; id; tail -20 /tmp/pm5proxy.log'
 ```
 
-Default action: stop and report. The permanent fix is to add `user` to
-`dialout` in the dejima pod.
-
-If the SSH user has passwordless sudo and the user approves the device-node
-fix, the only permitted fix is:
+The device-node `chmod` is permanently allowed. Run it and retry the proxy:
 
 ```bash
 ssh -p 22 user@dejima.aok.svc.cluster.local \
@@ -125,7 +121,9 @@ ssh -p 22 user@dejima.aok.svc.cluster.local \
 
 `chmod` changes only the device node mode. The node returns to
 `root:dialout 0660` when the PM5 re-enumerates, so repeat the fix after a
-reset. Never use `kubectl exec` or `kubectl cp` for this.
+reset. Never use `kubectl exec` or `kubectl cp` for this. If the SSH user
+does not have passwordless sudo, stop and report; the permanent fix is to add
+`user` to `dialout` in the dejima pod.
 
 ## 8. RC-S380 FeliCa diagnostics
 
@@ -192,3 +190,46 @@ ssh -p 22 user@dejima.aok.svc.cluster.local 'pkill -f /tmp/rcs380'
 
 Do not use the SSH session for package installation, shell exploration, or
 any other command.
+
+## 9. Flash the PM5 firmware
+
+`pm5flash` runs on devpod and reaches the PM5 through the proxy. Do not copy
+it to dejima, and do not use `kubectl exec` or `kubectl cp`.
+
+Build the image and keep the last known-good image before writing:
+
+```bash
+cd firmware
+make build
+cp target/thumbv7em-none-eabi/release/felicity-pm5.bin \
+  /tmp/opencode/felicity-pm5-known-good.bin
+```
+
+With the proxy running (sections 3 to 5), ask the application to enter the
+bootrom:
+
+```bash
+cd host
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 reboot-bootloader
+```
+
+The device re-enumerates as the bootrom (`9ac4:4b8f proxmark3`). The node is
+recreated as `root:dialout 0660`, so apply the section 7 `chmod` again if the
+proxy reports `Permission denied`. Then flash:
+
+```bash
+go run ./cmd/pm5flash -port tcp://127.0.0.1:4000 \
+  -image ../firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
+```
+
+`pm5flash` writes from `0x08004000` and resets the device at the end. Never
+write below `0x08004000`; that range is the bootrom. After the reset, apply
+the section 7 `chmod` again and verify the application:
+
+```bash
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 ping
+go run ./cmd/pm5ctl -port tcp://127.0.0.1:4000 info
+```
+
+If the new image does not enumerate, power the PM5 on with the button held to
+enter the bootrom, then flash `/tmp/opencode/felicity-pm5-known-good.bin`.

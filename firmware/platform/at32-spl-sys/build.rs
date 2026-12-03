@@ -30,6 +30,7 @@ fn main() {
     build.define("SPI_MODULE_ENABLED", None);
     build.define("DMA_MODULE_ENABLED", None);
     build.define("TMR_MODULE_ENABLED", None);
+    build.define("USART_MODULE_ENABLED", None);
     build.define("USB_MODULE_ENABLED", None);
 
     build.include(&vendor);
@@ -45,6 +46,7 @@ fn main() {
     build.file(vendor.join("drivers/src/at32f435_437_pwc.c"));
     build.file(vendor.join("drivers/src/at32f435_437_spi.c"));
     build.file(vendor.join("drivers/src/at32f435_437_tmr.c"));
+    build.file(vendor.join("drivers/src/at32f435_437_usart.c"));
     build.file(vendor.join("drivers/src/at32f435_437_usb.c"));
     build.file(vendor.join("cmsis/cm4/device_support/system_at32f435_437.c"));
     build.file("shim/spl_glue.c");

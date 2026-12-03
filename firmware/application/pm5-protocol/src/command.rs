@@ -24,6 +24,10 @@ pub enum Command {
     FelicaEmulate = 0x32,
     /// Sets the PM5 BOOST PWM low-count.
     FpgaSetPwm = 0x33,
+    /// Reports the BWM transport state.
+    BwmStatus = 0x41,
+    /// Reports battery and charger telemetry.
+    BatteryStatus = 0x42,
 }
 
 impl Command {
@@ -45,6 +49,8 @@ impl Command {
             0x31 => Self::FpgaSscTest,
             0x32 => Self::FelicaEmulate,
             0x33 => Self::FpgaSetPwm,
+            0x41 => Self::BwmStatus,
+            0x42 => Self::BatteryStatus,
             _ => return None,
         })
     }

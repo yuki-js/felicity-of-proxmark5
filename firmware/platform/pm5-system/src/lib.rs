@@ -4,14 +4,16 @@
 //! The application only sees [`Services`] after [`boot`]. It does not see the
 //! board init, the boot window, USB enumeration, or the bootrom mechanism.
 
+mod battery;
 mod board;
+mod bwm;
 mod vector;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use panic_halt as _;
 use pm5_platform_api::{
-    Button, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds, Platform, Power, Reboot,
-    SscCapture, Usb,
+    Battery, BatteryStatus, Button, Bwm, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds,
+    Platform, Power, Reboot, SscCapture, Usb,
 };
 
 pub use cortex_m_rt;
@@ -41,16 +43,24 @@ fn ensure_pwm() -> bool {
 /// The PM5 board and its hardware services.
 pub struct System {
     usb_ok: bool,
+    bwm: bwm::Bwm,
 }
 
 impl System {
     fn init_board() -> Self {
         board::init();
-        Self { usb_ok: false }
+        Self {
+            usb_ok: false,
+            bwm: bwm::Bwm::new(),
+        }
     }
 
     fn init_usb(&mut self) {
         self.usb_ok = unsafe { at32_usb_sys::usb_cdc_init() == 0 };
+    }
+
+    fn init_bwm(&mut self) -> bool {
+        self.bwm.init()
     }
 
     fn usb_ready(&self) -> bool {
@@ -257,6 +267,7 @@ impl Services {
     /// no firmware bootrom hold here. Use `REBOOT_BOOTLOADER`, the power-up
     /// button, or the hardware reset to reach the bootrom.
     pub fn poll(&mut self) {
+        self.system.bwm.poll();
         if !self.system.pressed() {
             self.held_ms = 0;
             return;
@@ -311,6 +322,34 @@ impl Services {
 impl Platform for Services {
     fn poll(&mut self) {
         Services::poll(self);
+    }
+}
+
+impl Bwm for Services {
+    fn bwm_read(&mut self, buf: &mut [u8]) -> usize {
+        self.system.bwm.read(buf)
+    }
+
+    fn bwm_write(&mut self, data: &[u8]) {
+        self.system.bwm.write(data);
+    }
+
+    fn bwm_connected(&self) -> bool {
+        self.system.bwm.connected()
+    }
+
+    fn bwm_available(&self) -> bool {
+        self.system.bwm.available()
+    }
+
+    fn bwm_baud(&self) -> u32 {
+        self.system.bwm.baud()
+    }
+}
+
+impl Battery for Services {
+    fn battery_status(&mut self) -> BatteryStatus {
+        battery::read_status()
     }
 }
 
@@ -421,6 +460,7 @@ pub fn boot(run: impl FnOnce(&mut Services) -> !) -> ! {
     if !system.usb_ready() {
         system.usb_error_loop();
     }
+    system.init_bwm();
 
     let mut services = Services::new(system);
     run(&mut services)

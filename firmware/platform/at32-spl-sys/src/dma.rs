@@ -2,6 +2,22 @@
 
 use core::ffi::c_void;
 
+/// `DMA1_BASE` from `at32f435_437.h`.
+pub const DMA1_BASE: usize = 0x4002_6400;
+/// `DMA1_CHANNEL2_BASE`: `DMA1_BASE + 0x1C`.
+pub const DMA1_CHANNEL2_BASE: usize = DMA1_BASE + 0x1C;
+/// `DMA1MUX_CHANNEL2_BASE`: `DMA1_BASE + 0x108`.
+pub const DMA1MUX_CHANNEL2_BASE: usize = DMA1_BASE + 0x108;
+
+/// `DMAMUX_DMAREQ_ID_UART4_RX`.
+pub const DMAMUX_DMAREQ_ID_UART4_RX: u32 = 0x1E;
+/// `DMA_DIR_PERIPHERAL_TO_MEMORY`.
+pub const DMA_DIR_PERIPHERAL_TO_MEMORY: u16 = 0x0000;
+/// `DMA_PRIORITY_MEDIUM`.
+pub const DMA_PRIORITY_MEDIUM: u8 = 0x01;
+/// `ctrl_bit.chen` in `dma_channel_type`.
+pub const DMA_CHANNEL_CTRL_CHEN: u32 = 1 << 0;
+
 /// Layout of `dma_init_type` from `at32f435_437_dma.h`, in field order.
 ///
 /// arm-none-eabi-gcc uses short enums, so the vendor enum fields take only as
@@ -61,4 +77,22 @@ unsafe extern "C" {
     /// `void dmamux_init(dmamux_channel_type *dmamux_channelx,
     /// dmamux_requst_id_sel_type dmamux_req_sel)` in at32f435_437_dma.c.
     pub fn dmamux_init(channel: *mut c_void, request: u32);
+}
+
+/// Enables or disables one DMA channel through `ctrl_bit.chen`.
+pub fn dma_channel_enable(channel: usize, enable: bool) {
+    unsafe {
+        let ctrl = (channel as *const u32).read_volatile();
+        let value = if enable {
+            ctrl | DMA_CHANNEL_CTRL_CHEN
+        } else {
+            ctrl & !DMA_CHANNEL_CTRL_CHEN
+        };
+        (channel as *mut u32).write_volatile(value);
+    }
+}
+
+/// Reads the channel's remaining transfer count (`dtcnt`).
+pub fn dma_data_number_get(channel: usize) -> u16 {
+    unsafe { ((channel + 0x04) as *const u16).read_volatile() }
 }
