@@ -3,7 +3,9 @@
 /// One battery telemetry snapshot.
 #[derive(Clone, Copy, Default)]
 pub struct BatteryStatus {
-    /// bit0 = the fuel gauge answered, bit1 = the charger answered.
+    /// bit0 = the fuel gauge answered, bit1 = the charger answered,
+    /// bit2 = FET_DIS was set, bit3 = the gauge answered before charger init,
+    /// bit4 = power good, bit5 = thermal regulation.
     pub flags: u8,
     /// AW32001E charge state: 0 not charging, 1 pre-charge, 2 charging, 3 done.
     pub charge_status: u8,

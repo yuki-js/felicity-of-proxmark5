@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 at32-spl-sys = { workspace = true }
 at32-usb-sys = { workspace = true }
+bitfield = "0.21"
 crc = "3.4"
 heapless = "0.9"
 pm5-fpga-sys = { workspace = true }

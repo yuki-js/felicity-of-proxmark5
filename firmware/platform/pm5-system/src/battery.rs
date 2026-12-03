@@ -9,6 +9,7 @@ use at32_spl_sys::{
     CRM_GPIOC_PERIPH_CLOCK, GPIO_C, GPIO_PULL_UP, crm_periph_clock_enable, spl_gpio_output_init,
     spl_gpio_read, spl_gpio_reset, spl_gpio_set,
 };
+use bitfield::bitfield;
 use core::sync::atomic::{AtomicBool, Ordering};
 use pm5_platform_api::BatteryStatus;
 
@@ -31,7 +32,28 @@ const CHARGER_VCHG: u8 = 0x04;
 const CHARGER_MAINCTL: u8 = 0x06;
 const CHARGER_SYSSTAT: u8 = 0x08;
 const CHARGER_FAULT: u8 = 0x09;
-const CHARGER_FET_DIS: u8 = 0x20;
+
+bitfield! {
+    struct ChargerMainControl(pub [u8]);
+    bool, fet_dis, set_fet_dis: 5;
+}
+
+bitfield! {
+    struct ChargerSystemStatus([u8]);
+    bool, thermal, _: 0;
+    bool, power_good, _: 1;
+    u8, charge_status, _: 4, 3;
+}
+
+bitfield! {
+    struct ChargerFault([u8]);
+    u8, fault, _: 5, 0;
+}
+
+bitfield! {
+    struct ChargerVoltage([u8]);
+    u8, vbat_reg, _: 7, 2;
+}
 
 fn delay_us(us: u32) {
     // The firmware runs at 288 MHz.
@@ -348,22 +370,31 @@ pub fn read_status() -> BatteryStatus {
         /* A BWM left in shipping mode keeps the VMIX/charge path off, which
          * also leaves the battery gauge unpowered. Clear FET_DIS and give the
          * gauge time to come up, like the upstream charger kick. */
-        if mainctl & CHARGER_FET_DIS != 0 {
+        let mut control = ChargerMainControl([mainctl]);
+        if control.fet_dis() {
             status.flags |= 0x04;
-            if write_reg(CHARGER_ADDRESS, CHARGER_MAINCTL, mainctl & !CHARGER_FET_DIS) {
+            control.set_fet_dis(false);
+            if write_reg(CHARGER_ADDRESS, CHARGER_MAINCTL, control.0[0]) {
                 crate::board::delay_ms(100);
             }
         }
         if charger_read(CHARGER_FAULT).is_some() {
             if let Some(fault) = charger_read(CHARGER_FAULT) {
-                status.charger_fault = fault & 0x3f;
+                status.charger_fault = ChargerFault([fault]).fault();
             }
             if let Some(sysstat) = charger_read(CHARGER_SYSSTAT) {
                 status.sysstat = sysstat;
-                status.charge_status = (sysstat >> 3) & 0x03;
+                let bits = ChargerSystemStatus([sysstat]);
+                status.charge_status = bits.charge_status();
+                if bits.power_good() {
+                    status.flags |= 0x10;
+                }
+                if bits.thermal() {
+                    status.flags |= 0x20;
+                }
             }
             if let Some(reg) = charger_read(CHARGER_VCHG) {
-                status.vchg_mv = 3600 + 15 * u16::from((reg & 0xfc) >> 2);
+                status.vchg_mv = 3600 + 15 * u16::from(ChargerVoltage([reg]).vbat_reg());
             }
         }
     }
