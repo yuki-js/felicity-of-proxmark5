@@ -44,6 +44,8 @@ pub(crate) fn run_emulate<P: Platform>(
         return (0, 0);
     }
 
+    let mut session =
+        pm5_felica::TargetSession::new(crate::default_profile::student_card());
     let start = services.target_clock();
     let deadline = seconds as u32 * TICKS_PER_SECOND;
     let mut parser = pm5_felica::FelicaParser::new();
@@ -62,47 +64,16 @@ pub(crate) fn run_emulate<P: Platform>(
 
         if parser.crc_ok() {
             let frame = &parser.frame()[..parser.len() as usize];
-            let command = parser.frame()[3];
-            let reply = match command {
-                pm5_felica::CMD_POLLING if parser.len() == pm5_felica::POLL_FRAME_LEN as u16 => {
-                    let system_code = u16::from_be_bytes([parser.frame()[4], parser.frame()[5]]);
-                    if !pm5_felica::polling_system_matches(
-                        system_code,
-                        pm5_felica::TARGET_SYSTEM_CODE,
-                    ) {
-                        None
-                    } else {
-                        let request_code = parser.frame()[6];
-                        let response_system = if request_code == 0x01 {
-                            pm5_felica::TARGET_SYSTEM_CODE
-                        } else {
-                            system_code
-                        };
-                        let (poll, poll_len) = pm5_felica::poll_response(
-                            &pm5_felica::TARGET_IDM,
-                            &pm5_felica::TARGET_PMM,
-                            request_code,
-                            response_system,
-                        );
-                        pm5_felica::target_response_frame(&poll[..poll_len])
-                    }
-                }
-                pm5_felica::CMD_REQUEST_SERVICE => pm5_felica::request_service_response(frame),
-                pm5_felica::CMD_REQUEST_RESPONSE => pm5_felica::request_response_response(frame),
-                pm5_felica::CMD_READ_WITHOUT_ENCRYPTION => {
-                    pm5_felica::read_without_encryption_response(frame)
-                }
-                _ => None,
-            };
+            let reply = session.handle(frame);
 
-            if let Some((tx, len)) = reply {
+            if let Some(reply) = reply {
                 requests = requests.saturating_add(1);
-                let delta = if command == pm5_felica::CMD_POLLING {
+                let delta = if reply.polling {
                     (SLOT0_TICKS as i32 + slot_offset as i32).max(0) as u32
                 } else {
                     COMMAND_TICKS
                 };
-                if services.target_send_at(clock.wrapping_add(delta), &tx[..len]) {
+                if services.target_send_at(clock.wrapping_add(delta), &reply.frame[..reply.len]) {
                     responses = responses.saturating_add(1);
                 }
             }

@@ -1,7 +1,10 @@
 //! Read Without Encryption command and response (U-MAN 4.4.5).
 
+#[cfg(test)]
 use super::profile::{TARGET_BLOCK_SIZE, TARGET_IDM, blocks as target_blocks, idm_matches};
+#[cfg(test)]
 use crate::command::{CMD_READ_WITHOUT_ENCRYPTION, RES_READ_WITHOUT_ENCRYPTION};
+#[cfg(test)]
 use crate::frame::{MAX_FRAME, request_payload, target_frame};
 
 /// Status Flag1 for successful completion (U-MAN 4.5.1).
@@ -37,6 +40,7 @@ pub const MAX_READ_BLOCKS: usize = 8;
 /// Status Flag1 locates the failing Block List or Service Code List element
 /// (1-based), or is `ffh` when the error is not tied to a list element.
 /// Status Flag2 is the detail from U-MAN Table 4-12.
+#[cfg(test)]
 fn read_error(status_flag1: u8, status_flag2: u8) -> Option<([u8; MAX_FRAME], usize)> {
     target_frame(
         &TARGET_IDM,
@@ -57,6 +61,7 @@ fn read_error(status_flag1: u8, status_flag2: u8) -> Option<([u8; MAX_FRAME], us
 /// Block, and the 16-byte Block Data in request order. An unknown service, an
 /// unknown block, an out-of-range list order, or a non-zero Access Mode returns
 /// the corresponding Status Flag pair from U-MAN 4.5 instead of Block Data.
+#[cfg(test)]
 pub fn read_without_encryption_response(request: &[u8]) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_READ_WITHOUT_ENCRYPTION)?;
     if payload.len() < 11 || !idm_matches(payload) {

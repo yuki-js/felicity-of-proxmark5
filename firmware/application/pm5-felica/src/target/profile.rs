@@ -1,11 +1,13 @@
 //! Fixed target card profile and profile lookups.
 
+use hex_literal::hex;
+
 /// Fixed target card profile: IDm.
 ///
 /// The emulator answers Polling with this IDm and the other target commands
 /// only when their IDm field matches. The value is the one used by the
 /// `rcs380 emulate` diagnostic.
-pub const TARGET_IDM: [u8; 8] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
+pub const TARGET_IDM: [u8; 8] = hex!("01 23 45 67 89 ab cd ef");
 /// Fixed target card profile: PMm.
 ///
 /// PMm is the IC Code `0x0001` followed by six maximum-response-time bytes.
@@ -36,14 +38,8 @@ pub const TARGET_READ_WRITE_BLOCK_COUNT: usize = 4;
 /// Block `n` is filled with `0x10 * n + i` for byte `i`, so the two Blocks
 /// read as `00 01 ... 0f` and `10 11 ... 1f`.
 pub const TARGET_READ_ONLY_BLOCKS: [[u8; TARGET_BLOCK_SIZE]; TARGET_READ_ONLY_BLOCK_COUNT] = [
-    [
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
-        0x0f,
-    ],
-    [
-        0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e,
-        0x1f,
-    ],
+    hex!("00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f"),
+    hex!("10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f"),
 ];
 /// Deterministic Block Data for [`TARGET_SERVICE_READ_WRITE`].
 ///
@@ -52,22 +48,10 @@ pub const TARGET_READ_ONLY_BLOCKS: [[u8; TARGET_BLOCK_SIZE]; TARGET_READ_ONLY_BL
 /// The emulator does not implement writes; the Read/Write attribute only
 /// describes the profile.
 pub const TARGET_READ_WRITE_BLOCKS: [[u8; TARGET_BLOCK_SIZE]; TARGET_READ_WRITE_BLOCK_COUNT] = [
-    [
-        0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xad, 0xae,
-        0xaf,
-    ],
-    [
-        0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe,
-        0xbf,
-    ],
-    [
-        0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce,
-        0xcf,
-    ],
-    [
-        0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde,
-        0xdf,
-    ],
+    hex!("a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 aa ab ac ad ae af"),
+    hex!("b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 ba bb bc bd be bf"),
+    hex!("c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 ca cb cc cd ce cf"),
+    hex!("d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 da db dc dd de df"),
 ];
 /// Current Mode reported by Request Response. The emulator stays in Mode0.
 pub const TARGET_MODE: u8 = 0x00;

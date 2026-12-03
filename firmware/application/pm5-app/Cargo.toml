@@ -6,6 +6,11 @@ license.workspace = true
 description = "felicity-pm5 application logic"
 
 [dependencies]
+heapless = "0.9"
+hex-literal = "1.1"
 pm5-felica = { workspace = true }
 pm5-platform-api = { workspace = true }
 pm5-protocol = { workspace = true }
+
+[build-dependencies]
+serde_json = "1"

@@ -34,8 +34,9 @@ pub use command::{
 };
 pub use crc::crc16_xmodem;
 pub use profile::{
-    BLOCK_SIZE, CardProfile, MAX_BLOCKS, MAX_SERVICES, PROFILE_MAGIC, PROFILE_VERSION,
-    ServiceProfile, StoreError, decode_stored, encode_stored,
+    AreaProfile, BLOCK_SIZE, CardProfile, MAX_AREAS, MAX_BLOCKS, MAX_SERVICES, MAX_SYSTEMS,
+    PROFILE_MAGIC, PROFILE_VERSION, ServiceProfile, StoreError, SystemProfile, decode_stored,
+    encode_stored,
 };
 pub use frame::{
     MAX_FRAME, SYNC, TARGET_FRAME_OVERHEAD, TARGET_MAX_DATA, TARGET_PREAMBLE, TARGET_TRAILER,
@@ -53,6 +54,11 @@ pub use target::{
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
     STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
+    TargetReply, TargetSession, read_without_encryption_response_for,
+    request_response_response_for, request_service_response_for,
+};
+#[cfg(test)]
+pub use target::{
     TARGET_BLOCK_SIZE, TARGET_IDM, TARGET_MODE, TARGET_NO_KEY_VERSION, TARGET_NODE_KEY_VERSION,
     TARGET_PMM, TARGET_READ_ONLY_BLOCK_COUNT, TARGET_READ_ONLY_BLOCKS,
     TARGET_READ_WRITE_BLOCK_COUNT, TARGET_READ_WRITE_BLOCKS, TARGET_SERVICE_READ_ONLY,

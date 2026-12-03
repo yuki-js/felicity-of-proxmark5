@@ -6,6 +6,7 @@
 
 mod app;
 mod commands;
+mod default_profile;
 mod felica;
 
 pub use app::FelicityApp;

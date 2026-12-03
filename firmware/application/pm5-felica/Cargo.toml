@@ -7,7 +7,9 @@ description = "FeliCa frame parser and polling diagnostics"
 
 [dependencies]
 crc = "3.4"
-postcard = { version = "1.2", default-features = false }
+heapless = { version = "0.9", features = ["serde"] }
+hex-literal = "1.1"
+postcard = { version = "1.2", default-features = false, features = ["heapless-v0_9"] }
 serde = { version = "1.0", default-features = false, features = ["derive"] }
 
 [dev-dependencies]
