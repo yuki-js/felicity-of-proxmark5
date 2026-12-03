@@ -8,5 +8,6 @@ mod app;
 mod commands;
 mod default_profile;
 mod felica;
+mod profile;
 
 pub use app::FelicityApp;

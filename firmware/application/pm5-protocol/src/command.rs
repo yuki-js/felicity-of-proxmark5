@@ -24,6 +24,10 @@ pub enum Command {
     FelicaEmulate = 0x32,
     /// Sets the PM5 BOOST PWM low-count.
     FpgaSetPwm = 0x33,
+    /// Reads the stored card profile in chunks.
+    GetProfile = 0x34,
+    /// Writes the card profile to flash in chunks.
+    SetProfile = 0x35,
     /// Reports the BWM transport state.
     BwmStatus = 0x41,
     /// Reports battery and charger telemetry.
@@ -49,6 +53,8 @@ impl Command {
             0x31 => Self::FpgaSscTest,
             0x32 => Self::FelicaEmulate,
             0x33 => Self::FpgaSetPwm,
+            0x34 => Self::GetProfile,
+            0x35 => Self::SetProfile,
             0x41 => Self::BwmStatus,
             0x42 => Self::BatteryStatus,
             _ => return None,
@@ -79,6 +85,8 @@ mod tests {
         assert_eq!(Command::from_u8(0x02), Some(Command::GetInfo));
         assert_eq!(Command::from_u8(0x03), Some(Command::PowerOff));
         assert_eq!(Command::from_u8(0x0f), Some(Command::RebootBootloader));
+        assert_eq!(Command::from_u8(0x34), Some(Command::GetProfile));
+        assert_eq!(Command::from_u8(0x35), Some(Command::SetProfile));
         assert_eq!(Command::from_u8(0x00), None);
         assert_eq!(Command::from_u8(0x81), None);
     }

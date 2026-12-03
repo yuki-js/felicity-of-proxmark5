@@ -20,7 +20,7 @@ pub(crate) enum Link {
 fn write_frame<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     frame: &Frame,
 ) {
     if let Ok(len) = frame.encode(output) {
@@ -36,7 +36,7 @@ fn write_frame<P: Platform>(
 fn reply<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     command: Command,
     sequence: u8,
     payload: &[u8],
@@ -46,11 +46,15 @@ fn reply<P: Platform>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     raw: &mut [u8; 16384],
+    profile: &mut pm5_felica::CardProfile,
+    profile_rx_total: &mut usize,
+    profile_rx_filled: &mut usize,
     frame: &Frame,
 ) {
     match dispatch(frame) {
@@ -118,7 +122,7 @@ pub(crate) fn handle<P: Platform>(
             seconds,
             slot_offset,
         } => {
-            let (requests, responses) = felica::run_emulate(services, seconds, slot_offset);
+            let (requests, responses) = felica::run_emulate(services, profile, seconds, slot_offset);
             let payload = encode_felica_emulate(requests, responses);
             reply(
                 services,
@@ -127,6 +131,57 @@ pub(crate) fn handle<P: Platform>(
                 Command::FelicaEmulate,
                 sequence,
                 &payload,
+            );
+        }
+        Dispatch::GetProfile { sequence, offset } => {
+            *profile_rx_total = 0;
+            *profile_rx_filled = 0;
+            let total = match pm5_felica::encode_stored(profile, raw) {
+                Ok(len) => len,
+                Err(_) => 0,
+            };
+            let offset = offset as usize;
+            let mut payload = [0u8; 512];
+            let total_u16 = total.min(u16::MAX as usize) as u16;
+            payload[0..2].copy_from_slice(&total_u16.to_le_bytes());
+            let off_u16 = offset.min(u16::MAX as usize) as u16;
+            payload[2..4].copy_from_slice(&off_u16.to_le_bytes());
+            let available = total.saturating_sub(offset);
+            let chunk = available.min(payload.len() - 4);
+            if chunk > 0 && offset + chunk <= raw.len() {
+                payload[4..4 + chunk].copy_from_slice(&raw[offset..offset + chunk]);
+            }
+            reply(
+                services,
+                link,
+                output,
+                Command::GetProfile,
+                sequence,
+                &payload[..4 + chunk],
+            );
+        }
+        Dispatch::SetProfile {
+            sequence,
+            total,
+            offset,
+        } => {
+            let status = handle_set_profile(
+                services,
+                raw,
+                profile,
+                profile_rx_total,
+                profile_rx_filled,
+                frame,
+                total as usize,
+                offset as usize,
+            );
+            reply(
+                services,
+                link,
+                output,
+                Command::SetProfile,
+                sequence,
+                &[status],
             );
         }
         Dispatch::FpgaSetPwm { sequence, duty } => {
@@ -174,4 +229,68 @@ pub(crate) fn handle<P: Platform>(
         }
         Dispatch::Ignore => {}
     }
+}
+
+fn handle_set_profile<P: Platform>(
+    services: &mut P,
+    raw: &mut [u8; 16384],
+    profile: &mut pm5_felica::CardProfile,
+    profile_rx_total: &mut usize,
+    profile_rx_filled: &mut usize,
+    frame: &Frame,
+    total: usize,
+    offset: usize,
+) -> u8 {
+    const STATUS_ACCEPTED: u8 = 0;
+    const STATUS_STORED: u8 = 1;
+    const STATUS_BAD_REQUEST: u8 = 2;
+    const STATUS_INVALID_PROFILE: u8 = 3;
+    const STATUS_FLASH_ERROR: u8 = 4;
+
+    let payload = frame.payload();
+    if payload.len() < 4 {
+        return STATUS_BAD_REQUEST;
+    }
+    let data = &payload[4..];
+    if total == 0 || total > raw.len() || total > services.profile_flash_size() {
+        return STATUS_BAD_REQUEST;
+    }
+    if offset.checked_add(data.len()).is_none_or(|end| end > total) {
+        return STATUS_BAD_REQUEST;
+    }
+
+    if offset == 0 || *profile_rx_total != total {
+        *profile_rx_total = total;
+        *profile_rx_filled = 0;
+    }
+    if offset != *profile_rx_filled {
+        return STATUS_BAD_REQUEST;
+    }
+
+    raw[offset..offset + data.len()].copy_from_slice(data);
+    *profile_rx_filled += data.len();
+
+    if *profile_rx_filled < *profile_rx_total {
+        return STATUS_ACCEPTED;
+    }
+
+    let total = *profile_rx_total;
+    let decoded = match pm5_felica::decode_stored(&raw[..total]) {
+        Ok(profile) => profile,
+        Err(_) => {
+            *profile_rx_total = 0;
+            *profile_rx_filled = 0;
+            return STATUS_INVALID_PROFILE;
+        }
+    };
+
+    let ok = services.profile_flash_erase()
+        && services.profile_flash_write(0, &raw[..total]);
+    *profile_rx_total = 0;
+    *profile_rx_filled = 0;
+    if !ok {
+        return STATUS_FLASH_ERROR;
+    }
+    *profile = decoded;
+    STATUS_STORED
 }

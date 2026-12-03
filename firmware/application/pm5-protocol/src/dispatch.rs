@@ -53,6 +53,22 @@ pub enum Dispatch {
         /// 12-bit PWM low-count.
         duty: u16,
     },
+    /// Read the stored card profile in chunks.
+    GetProfile {
+        /// Request sequence number.
+        sequence: u8,
+        /// Byte offset into the stored profile envelope.
+        offset: u16,
+    },
+    /// Write the card profile to flash in chunks.
+    SetProfile {
+        /// Request sequence number.
+        sequence: u8,
+        /// Total size of the profile envelope.
+        total: u16,
+        /// Byte offset of this chunk.
+        offset: u16,
+    },
     /// Report the BWM transport state.
     BwmStatus {
         /// Request sequence number.
@@ -81,7 +97,7 @@ pub fn dispatch(request: &Frame) -> Dispatch {
                 .expect("empty response always fits"),
         ),
         Command::GetInfo => {
-            let mut payload = [0u8; 64];
+            let mut payload = [0u8; 96];
             let len = encode_info(&mut payload).expect("info response always fits");
             Dispatch::Reply(
                 Frame::response(Command::GetInfo, request.sequence, &payload[..len])
@@ -139,6 +155,34 @@ pub fn dispatch(request: &Frame) -> Dispatch {
             Dispatch::FpgaSetPwm {
                 sequence: request.sequence,
                 duty,
+            }
+        }
+        Command::GetProfile => {
+            let payload = request.payload();
+            let offset = if payload.len() >= 2 {
+                u16::from_le_bytes([payload[0], payload[1]])
+            } else {
+                0
+            };
+            Dispatch::GetProfile {
+                sequence: request.sequence,
+                offset,
+            }
+        }
+        Command::SetProfile => {
+            let payload = request.payload();
+            let (total, offset) = if payload.len() >= 4 {
+                (
+                    u16::from_le_bytes([payload[0], payload[1]]),
+                    u16::from_le_bytes([payload[2], payload[3]]),
+                )
+            } else {
+                (0, 0)
+            };
+            Dispatch::SetProfile {
+                sequence: request.sequence,
+                total,
+                offset,
             }
         }
         Command::BwmStatus => Dispatch::BwmStatus {
@@ -298,6 +342,31 @@ mod tests {
             Dispatch::FelicaPoll {
                 sequence: 14,
                 system_code: 0xffff
+            }
+        ));
+    }
+
+    #[test]
+    fn get_profile_carries_offset() {
+        let request = Frame::request(Command::GetProfile, 20, &[0x34, 0x12]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::GetProfile {
+                sequence: 20,
+                offset: 0x1234
+            }
+        ));
+    }
+
+    #[test]
+    fn set_profile_carries_total_and_offset() {
+        let request = Frame::request(Command::SetProfile, 21, &[0x78, 0x56, 0x34, 0x12, 0xaa]).unwrap();
+        assert!(matches!(
+            dispatch(&request),
+            Dispatch::SetProfile {
+                sequence: 21,
+                total: 0x5678,
+                offset: 0x1234
             }
         ));
     }

@@ -5,7 +5,8 @@ import struct
 import sys
 
 FLASH_START = 0x08004000
-FLASH_END = 0x08100000
+# Last 128 KiB is reserved for the persistent profile storage block.
+FLASH_END = 0x080E0000
 RAM_START = 0x20000000
 RAM_END = 0x20080000
 

@@ -14,7 +14,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|profile-get [file]|profile-set <file>|bwm-status|battery|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -149,6 +149,36 @@ func main() {
 		}
 		fmt.Printf("mode=%d captured=%d remaining=%d min=%d max=%d spread=%d sample=% x\n",
 			mode, ssc.Captured, ssc.Remaining, sampleMin, sampleMax, int(sampleMax)-int(sampleMin), ssc.Sample)
+	case "profile-get":
+		data, err := d.GetProfile()
+		if err != nil {
+			fail(err)
+		}
+		if len(data) == 0 {
+			fmt.Println("no profile stored")
+			return
+		}
+		if len(args) == 2 {
+			if err := os.WriteFile(args[1], data, 0o644); err != nil {
+				fail(err)
+			}
+			fmt.Printf("wrote %d bytes to %s\n", len(data), args[1])
+		} else {
+			fmt.Printf("%x\n", data)
+		}
+	case "profile-set":
+		if len(args) != 2 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		data, err := os.ReadFile(args[1])
+		if err != nil {
+			fail(err)
+		}
+		if err := d.SetProfile(data); err != nil {
+			fail(err)
+		}
+		fmt.Printf("stored %d bytes\n", len(data))
 	case "bwm-status":
 		status, err := d.BwmStatus()
 		if err != nil {

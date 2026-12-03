@@ -9,9 +9,12 @@ use crate::commands::{self, Link};
 pub struct FelicityApp {
     usb_decoder: Decoder,
     bwm_decoder: Decoder,
-    output: [u8; 256],
+    output: [u8; 1024],
     raw: [u8; 16384],
     last_connected: bool,
+    profile: pm5_felica::CardProfile,
+    profile_rx_total: usize,
+    profile_rx_filled: usize,
 }
 
 impl FelicityApp {
@@ -20,9 +23,12 @@ impl FelicityApp {
         Self {
             usb_decoder: Decoder::new(),
             bwm_decoder: Decoder::new(),
-            output: [0; 256],
+            output: [0; 1024],
             raw: [0; 16384],
             last_connected: false,
+            profile: crate::default_profile::student_card(),
+            profile_rx_total: 0,
+            profile_rx_filled: 0,
         }
     }
 }
@@ -31,6 +37,11 @@ impl FelicityApp {
     /// Runs the application against the platform capabilities.
     pub fn run<P: Platform>(&mut self, services: &mut P) -> ! {
         services.all_off();
+        if let Some(profile) = crate::profile::load(services, &mut self.raw) {
+            self.profile = profile;
+        } else {
+            self.profile = crate::default_profile::student_card();
+        }
 
         loop {
             services.poll();
@@ -47,8 +58,20 @@ impl FelicityApp {
             if n > 0 {
                 let output = &mut self.output;
                 let raw = &mut self.raw;
+                let profile = &mut self.profile;
+                let profile_rx_total = &mut self.profile_rx_total;
+                let profile_rx_filled = &mut self.profile_rx_filled;
                 self.usb_decoder.feed(&buf[..n], |frame| {
-                    commands::handle(services, Link::Usb, output, raw, &frame)
+                    commands::handle(
+                        services,
+                        Link::Usb,
+                        output,
+                        raw,
+                        profile,
+                        profile_rx_total,
+                        profile_rx_filled,
+                        &frame,
+                    )
                 });
             }
 
@@ -56,8 +79,20 @@ impl FelicityApp {
             if n > 0 {
                 let output = &mut self.output;
                 let raw = &mut self.raw;
+                let profile = &mut self.profile;
+                let profile_rx_total = &mut self.profile_rx_total;
+                let profile_rx_filled = &mut self.profile_rx_filled;
                 self.bwm_decoder.feed(&buf[..n], |frame| {
-                    commands::handle(services, Link::Bwm, output, raw, &frame)
+                    commands::handle(
+                        services,
+                        Link::Bwm,
+                        output,
+                        raw,
+                        profile,
+                        profile_rx_total,
+                        profile_rx_filled,
+                        &frame,
+                    )
                 });
             }
 
