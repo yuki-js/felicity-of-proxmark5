@@ -21,7 +21,7 @@ pub const MAX_BLOCKS: usize = 16;
 /// Block size in bytes.
 pub const BLOCK_SIZE: usize = 16;
 /// Current profile format version.
-pub const PROFILE_VERSION: u8 = 1;
+pub const PROFILE_VERSION: u8 = 2;
 /// Magic for the stored profile envelope.
 pub const PROFILE_MAGIC: [u8; 2] = *b"PF";
 
@@ -32,6 +32,8 @@ pub struct AreaProfile {
     pub code: u16,
     /// Inclusive upper bound of the Area's Service Code range.
     pub end_service_code: u16,
+    /// DES area key used for Authentication1 key derivation.
+    pub key: [u8; 8],
 }
 
 /// One Service, its raw attribute, key version, and readable Blocks.
@@ -43,6 +45,8 @@ pub struct ServiceProfile {
     pub attribute: u8,
     /// Key Version reported by Request Service.
     pub key_version: u16,
+    /// DES service key used for Authentication1 key derivation.
+    pub key: [u8; 8],
     /// Readable Blocks. The index is the Block number.
     pub blocks: Vec<[u8; BLOCK_SIZE], MAX_BLOCKS>,
 }
@@ -59,6 +63,8 @@ impl ServiceProfile {
 pub struct SystemProfile {
     /// System Code.
     pub code: u16,
+    /// DES system key used for Authentication1 key derivation.
+    pub key: [u8; 8],
     /// Areas in the System.
     pub areas: Vec<AreaProfile, MAX_AREAS>,
     /// Services in the System.
@@ -95,18 +101,21 @@ impl CardProfile {
     pub fn target() -> Self {
         let mut system = SystemProfile {
             code: crate::target::TARGET_SYSTEM_CODE,
+            key: [0u8; 8],
             areas: Vec::new(),
             services: Vec::new(),
         };
         let _ = system.areas.push(AreaProfile {
             code: 0x0000,
             end_service_code: 0xFFFE,
+            key: [0u8; 8],
         });
 
         let mut read_only = ServiceProfile {
             code: crate::target::TARGET_SERVICE_READ_ONLY,
             attribute: 0x0B,
             key_version: 0x0000,
+            key: [0u8; 8],
             blocks: Vec::new(),
         };
         for block in crate::target::TARGET_READ_ONLY_BLOCKS {
@@ -118,6 +127,7 @@ impl CardProfile {
             code: crate::target::TARGET_SERVICE_READ_WRITE,
             attribute: 0x09,
             key_version: 0x0000,
+            key: [0u8; 8],
             blocks: Vec::new(),
         };
         for block in crate::target::TARGET_READ_WRITE_BLOCKS {
@@ -260,17 +270,20 @@ mod tests {
         let mut profile = CardProfile::target();
         let mut system = SystemProfile {
             code: 0xFE00,
+            key: [0u8; 8],
             areas: Vec::new(),
             services: Vec::new(),
         };
         let _ = system.areas.push(AreaProfile {
             code: 0x0000,
             end_service_code: 0xFFFE,
+            key: [0u8; 8],
         });
         let mut service = ServiceProfile {
             code: 0x1A8B,
             attribute: 0x0B,
             key_version: 0x0000,
+            key: [0u8; 8],
             blocks: Vec::new(),
         };
         let _ = service.blocks.push([0xAA; BLOCK_SIZE]);

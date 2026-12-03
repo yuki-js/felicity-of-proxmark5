@@ -1,8 +1,10 @@
 //! Fixed FeliCa target profile and non-Polling command responses.
 
+mod authentication;
 mod card;
 #[cfg(test)]
 mod profile;
+mod read;
 mod read_without_encryption;
 #[cfg(test)]
 mod request_response;

@@ -15,18 +15,21 @@ include!(concat!(env!("OUT_DIR"), "/student_card.rs"));
 pub(crate) fn test_profile() -> CardProfile {
     let mut system = SystemProfile {
         code: 0x0123,
+        key: [0u8; 8],
         areas: Vec::new(),
         services: Vec::new(),
     };
     let _ = system.areas.push(AreaProfile {
         code: 0x0000,
         end_service_code: 0xFFFE,
+        key: [0u8; 8],
     });
 
     let mut read_only = ServiceProfile {
         code: 0x000B,
         attribute: 0x0B,
         key_version: 0x0000,
+        key: [0u8; 8],
         blocks: Vec::new(),
     };
     for block in [
@@ -41,6 +44,7 @@ pub(crate) fn test_profile() -> CardProfile {
         code: 0x0009,
         attribute: 0x09,
         key_version: 0x0000,
+        key: [0u8; 8],
         blocks: Vec::new(),
     };
     for block in [
