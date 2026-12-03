@@ -19,6 +19,7 @@ mod crc;
 mod frame;
 mod parser;
 mod poll;
+mod profile;
 mod target;
 
 #[cfg(test)]
@@ -32,6 +33,10 @@ pub use command::{
     RES_POLLING, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
 };
 pub use crc::crc16_xmodem;
+pub use profile::{
+    BLOCK_SIZE, CardProfile, MAX_BLOCKS, MAX_SERVICES, PROFILE_MAGIC, PROFILE_VERSION,
+    ServiceProfile, StoreError, decode_stored, encode_stored,
+};
 pub use frame::{
     MAX_FRAME, SYNC, TARGET_FRAME_OVERHEAD, TARGET_MAX_DATA, TARGET_PREAMBLE, TARGET_TRAILER,
     response_frame, target_frame, target_response_frame,
