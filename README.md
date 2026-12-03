@@ -37,6 +37,7 @@ docs/for-ai-agents/        design, protocol, and lab notes for AI agents
   dejima-access.md         dejima procedure
 reference/upstream-proxmark3  pinned upstream source for reference
 reference/felica-rs        pinned RC-S380 / FeliCa Rust reference
+reference/felica-users-manual-unofficial  FeliCa users manual (read-only)
 tools/check_image.py       firmware image sanity check
 tools/rcs380/              RC-S380 diagnostic CLI (Rust, crates.io felica)
 ```

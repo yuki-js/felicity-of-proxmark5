@@ -4,3 +4,6 @@
 [submodule "reference/felica-rs"]
 	path = reference/felica-rs
 	url = https://github.com/soltia48/felica-rs
+[submodule "reference/felica-users-manual-unofficial"]
+	path = reference/felica-users-manual-unofficial
+	url = https://github.com/soltia48/felica-users-manual-unofficial

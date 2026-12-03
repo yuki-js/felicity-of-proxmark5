@@ -9,8 +9,9 @@
   FeliCa emulator. The BWM ESP firmware is a separate image and is not built
   from this repository.
 - No PM3, PM3 NG, `pm3` client, LF, iCLASS, Legic, or ISO15693.
-- `reference/upstream-proxmark3`, `reference/felica-rs`, and
-  `reference/oldfirmware` are read-only.
+- `reference/upstream-proxmark3`, `reference/felica-rs`,
+  `reference/felica-users-manual-unofficial`, and `reference/oldfirmware`
+  are read-only.
 - Host code is Go. `firmware/` is Rust. `reference/oldfirmware/` is the C reference.
 
 ## Must
@@ -71,12 +72,13 @@
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
-- Modify `reference/upstream-proxmark3`, `reference/felica-rs`, or
-  `reference/oldfirmware`.
+- Modify `reference/upstream-proxmark3`, `reference/felica-rs`,
+  `reference/felica-users-manual-unofficial`, or `reference/oldfirmware`.
 - Build or run `reference/oldfirmware/`, or add a test feature that compiles it.
 - Run `make` or `cargo` in `reference/upstream-proxmark3`,
-  `reference/felica-rs`, or `reference/oldfirmware`, or in any of their
-  subdirectories. Build a copy in a work directory when a build is needed.
+  `reference/felica-rs`, `reference/felica-users-manual-unofficial`, or
+  `reference/oldfirmware`, or in any of their subdirectories. Build a copy in
+  a work directory when a build is needed.
 - Add LF, iCLASS, Legic, ISO15693, or PM3 compatibility.
 - Add or use `at32f4xx-pac`. Use the vendor SPL through `at32-spl-sys`
   shims.
