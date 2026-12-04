@@ -102,6 +102,38 @@ pub fn target_frame(
     Some((tx, total))
 }
 
+/// Builds a complete target transmit buffer for a response without an IDm.
+///
+/// Authentication2 uses this form: sync, length, response code, encrypted
+/// payload, and CRC.
+pub fn target_frame_no_idm(
+    response_code: u8,
+    data: &[u8],
+) -> Option<([u8; MAX_FRAME], usize)> {
+    let length = 2usize.checked_add(data.len())?;
+    if length > u8::MAX as usize {
+        return None;
+    }
+    let frame_len = length + 4;
+    let total = TARGET_PREAMBLE
+        .checked_add(frame_len)?
+        .checked_add(TARGET_TRAILER)?;
+    if total > MAX_FRAME {
+        return None;
+    }
+    let mut tx = [0u8; MAX_FRAME];
+    let offset = TARGET_PREAMBLE;
+    tx[offset] = 0xb2;
+    tx[offset + 1] = 0x4d;
+    tx[offset + 2] = length as u8;
+    tx[offset + 3] = response_code;
+    tx[offset + 4..offset + 4 + data.len()].copy_from_slice(data);
+    let crc = crc16_xmodem(&tx[offset + 2..offset + 4 + data.len()]);
+    tx[offset + 4 + data.len()..offset + 4 + data.len() + 2]
+        .copy_from_slice(&crc.to_be_bytes());
+    Some((tx, total))
+}
+
 /// Returns the command-and-data part of a request frame.
 ///
 /// A request frame is sync, length, command-and-data, and CRC. The length byte

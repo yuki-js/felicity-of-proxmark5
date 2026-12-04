@@ -23,17 +23,20 @@ fn multi_system_round_trips() {
     let mut profile = CardProfile::target();
     let mut system = SystemProfile {
         code: 0xFE00,
+        key: [0u8; 8],
         areas: Vec::new(),
         services: Vec::new(),
     };
     let _ = system.areas.push(AreaProfile {
         code: 0x0000,
         end_service_code: 0xFFFE,
+        key: [0u8; 8],
     });
     let mut service = ServiceProfile {
         code: 0x1A8B,
         attribute: 0x0B,
         key_version: 0x0000,
+        key: [0u8; 8],
         blocks: Vec::new(),
     };
     let _ = service.blocks.push([0xAA; BLOCK_SIZE]);

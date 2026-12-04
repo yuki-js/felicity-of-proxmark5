@@ -64,8 +64,15 @@ fn generate(text: &str) -> String {
         );
 
         source.push_str("    {\n");
+        let system_key = optional_key_bytes(&system["key"]);
         source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
         writeln!(source, "            code: 0x{system_code:04X},").unwrap();
+        writeln!(
+            source,
+            "            key: hex!(\"{}\"),",
+            hex_string(&system_key)
+        )
+        .unwrap();
         source.push_str("            areas: heapless::Vec::new(),\n");
         source.push_str("            services: heapless::Vec::new(),\n");
         source.push_str("        };\n");
@@ -73,9 +80,11 @@ fn generate(text: &str) -> String {
         for area in areas {
             let area_code = hex_u16(&area["code"]);
             let end = hex_u16(&area["end"]);
+            let area_key = optional_key_bytes(&area["key"]);
             writeln!(
                 source,
-                "        let _ = system.areas.push(pm5_felica::AreaProfile {{ code: 0x{area_code:04X}, end_service_code: 0x{end:04X} }});"
+                "        let _ = system.areas.push(pm5_felica::AreaProfile {{ code: 0x{area_code:04X}, end_service_code: 0x{end:04X}, key: hex!(\"{}\") }});",
+                hex_string(&area_key)
             )
             .unwrap();
         }
@@ -95,10 +104,17 @@ fn generate(text: &str) -> String {
             );
 
             source.push_str("        {\n");
+            let service_key = optional_key_bytes(&service["key"]);
             source.push_str("            let mut service = pm5_felica::ServiceProfile {\n");
             writeln!(source, "                code: 0x{service_code:04X},").unwrap();
             writeln!(source, "                attribute: 0x{attribute:02X},").unwrap();
             writeln!(source, "                key_version: 0x{key_version:04X},").unwrap();
+            writeln!(
+                source,
+                "                key: hex!(\"{}\"),",
+                hex_string(&service_key)
+            )
+            .unwrap();
             source.push_str("                blocks: heapless::Vec::new(),\n");
             source.push_str("            };\n");
 
@@ -136,6 +152,17 @@ fn hex_bytes(value: &serde_json::Value) -> Vec<u8> {
         .step_by(2)
         .map(|index| u8::from_str_radix(&text[index..index + 2], 16).expect("hex byte"))
         .collect()
+}
+
+fn optional_key_bytes(value: &serde_json::Value) -> [u8; 8] {
+    let Some(text) = value.as_str() else {
+        return [0u8; 8];
+    };
+    let bytes = hex_bytes(&serde_json::Value::String(text.to_string()));
+    assert_eq!(bytes.len(), 8, "key must be 8 bytes");
+    let mut out = [0u8; 8];
+    out.copy_from_slice(&bytes);
+    out
 }
 
 fn hex_u16(value: &serde_json::Value) -> u16 {
