@@ -146,3 +146,33 @@ fn felica_poll_carries_the_system_code() {
         }
     ));
 }
+
+#[test]
+fn felica_read_parses_payload() {
+    let request = Frame::request(
+        Command::FelicaRead,
+        20,
+        &[0x34, 0x12, 0x0b, 0x00, 2, 0, 1],
+    )
+    .unwrap();
+    match dispatch(&request) {
+        Dispatch::FelicaRead {
+            sequence,
+            system_code,
+            service_code,
+            block_count,
+            blocks,
+        } => {
+            assert_eq!(sequence, 20);
+            assert_eq!(system_code, 0x1234);
+            assert_eq!(service_code, 0x000b);
+            assert_eq!(block_count, 2);
+            assert_eq!(blocks[0], 0);
+            assert_eq!(blocks[1], 1);
+        }
+        other => panic!("unexpected dispatch: {other:?}"),
+    }
+
+    let bad = Frame::request(Command::FelicaRead, 21, &[0x00, 0x00]).unwrap();
+    assert!(matches!(dispatch(&bad), Dispatch::Ignore));
+}

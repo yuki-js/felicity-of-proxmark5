@@ -20,6 +20,7 @@ mod frame;
 mod parser;
 mod poll;
 mod profile;
+mod read_without_encryption;
 mod target;
 
 #[cfg(test)]
@@ -43,6 +44,10 @@ pub use poll::{
     POLL_RESPONSE_MAX_FRAME, POLL_RESPONSE_PREAMBLE, POLL_RESPONSE_TRAILER, PollRequest,
     PollResult, RAW_DIAG_LEN, parse_poll, parse_poll_request, poll_frame, poll_request,
     poll_response, polling_system_matches, target_response,
+};
+pub use read_without_encryption::{
+    ReadWithoutEncryptionResponse, parse_read_without_encryption_response,
+    read_without_encryption_request,
 };
 pub use profile::{
     AreaProfile, BLOCK_SIZE, CardProfile, MAX_AREAS, MAX_BLOCKS, MAX_SERVICES, MAX_SYSTEMS,

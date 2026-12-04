@@ -31,6 +31,29 @@ pub fn encode_felica_emulate(requests: u16, responses: u16) -> [u8; 4] {
     out
 }
 
+/// Encodes the `FELICA_READ` response.
+///
+/// Layout: status u8, status_flag1 u8, status_flag2 u8, block_count u8,
+/// then block_count*16 bytes of data.
+pub fn encode_felica_read(
+    status: u8,
+    status_flag1: u8,
+    status_flag2: u8,
+    block_count: u8,
+    blocks: &[u8],
+) -> [u8; 4 + 8 * 16] {
+    let mut out = [0u8; 4 + 8 * 16];
+    out[0] = status;
+    out[1] = status_flag1;
+    out[2] = status_flag2;
+    let count = (block_count as usize).min(8);
+    out[3] = count as u8;
+    let data_len = count * 16;
+    let copy_len = data_len.min(blocks.len());
+    out[4..4 + copy_len].copy_from_slice(&blocks[..copy_len]);
+    out
+}
+
 /// Encodes the `FELICA_POLL` response.
 ///
 /// Layout: status u8, state u8, len u16 LE, crc_ok u8, raw_len u8,

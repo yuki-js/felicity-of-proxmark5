@@ -14,6 +14,8 @@ pub enum Command {
     RebootBootloader = 0x0f,
     /// FeliCa polling. Reserved for the FeliCa stage.
     FelicaPoll = 0x10,
+    /// Read Without Encryption from a polled FeliCa card.
+    FelicaRead = 0x11,
     /// ISO14443B REQB. Reserved.
     Iso14443bReqB = 0x20,
     /// Reads the Gowin IDCODE, USERCODE, and status. Reserved.
@@ -44,6 +46,7 @@ impl Command {
             0x03 => Self::PowerOff,
             0x0f => Self::RebootBootloader,
             0x10 => Self::FelicaPoll,
+            0x11 => Self::FelicaRead,
             0x20 => Self::Iso14443bReqB,
             0x30 => Self::FpgaInfo,
             0x31 => Self::FpgaSscTest,

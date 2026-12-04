@@ -42,6 +42,54 @@ func (d *Device) FelicaPoll(systemCode uint16) (FelicaPoll, error) {
 	return out, nil
 }
 
+// FelicaRead is the result of a FeliCa Read Without Encryption request.
+type FelicaRead struct {
+	Status      uint8
+	StatusFlag1 uint8
+	StatusFlag2 uint8
+	Blocks      [][16]byte
+}
+
+// FelicaRead asks the PM5 to poll a FeliCa card and read blocks without
+// encryption.
+func (d *Device) FelicaRead(systemCode, serviceCode uint16, blocks []uint8) (FelicaRead, error) {
+	if len(blocks) == 0 || len(blocks) > 8 {
+		return FelicaRead{}, fmt.Errorf("felica read: block count %d out of range", len(blocks))
+	}
+	payload := make([]byte, 5+len(blocks))
+	payload[0] = byte(systemCode)
+	payload[1] = byte(systemCode >> 8)
+	payload[2] = byte(serviceCode)
+	payload[3] = byte(serviceCode >> 8)
+	payload[4] = byte(len(blocks))
+	copy(payload[5:], blocks)
+	resp, err := d.roundTrip(protocol.CmdFelicaRead, payload)
+	if err != nil {
+		return FelicaRead{}, err
+	}
+	if len(resp.Payload) < 4 {
+		return FelicaRead{}, fmt.Errorf("felica read: payload length = %d, want >= 4", len(resp.Payload))
+	}
+	count := int(resp.Payload[3])
+	if count > 8 {
+		count = 8
+	}
+	want := 4 + count*16
+	if len(resp.Payload) < want {
+		return FelicaRead{}, fmt.Errorf("felica read: payload length = %d, want %d", len(resp.Payload), want)
+	}
+	out := FelicaRead{
+		Status:      resp.Payload[0],
+		StatusFlag1: resp.Payload[1],
+		StatusFlag2: resp.Payload[2],
+		Blocks:      make([][16]byte, count),
+	}
+	for i := 0; i < count; i++ {
+		copy(out.Blocks[i][:], resp.Payload[4+i*16:4+(i+1)*16])
+	}
+	return out, nil
+}
+
 // FelicaEmulate is the result of a target-mode polling emulation.
 type FelicaEmulate struct {
 	Requests  uint16

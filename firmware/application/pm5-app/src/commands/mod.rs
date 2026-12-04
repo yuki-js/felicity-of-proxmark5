@@ -80,6 +80,26 @@ pub(crate) fn handle<P: Platform>(
         } => {
             felica::poll(emulator, services, link, output, raw, sequence, system_code);
         }
+        Dispatch::FelicaRead {
+            sequence,
+            system_code,
+            service_code,
+            block_count,
+            blocks,
+        } => {
+            felica::read(
+                emulator,
+                services,
+                link,
+                output,
+                raw,
+                sequence,
+                system_code,
+                service_code,
+                block_count,
+                &blocks,
+            );
+        }
         Dispatch::FelicaEmulate {
             sequence,
             seconds,
