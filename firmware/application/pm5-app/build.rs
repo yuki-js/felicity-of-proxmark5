@@ -82,10 +82,7 @@ fn generate(text: &str) -> String {
 
         for service in services {
             let service_code = hex_u16(&service["code"]);
-            let attribute = service["attr"]
-                .as_str()
-                .map(parse_hex_u16)
-                .unwrap_or(0) as u8;
+            let attribute = service["attr"].as_str().map(parse_hex_u16).unwrap_or(0) as u8;
             let key_version = service["key_version"]
                 .as_str()
                 .map(parse_hex_u16)

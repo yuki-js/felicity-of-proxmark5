@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/yuki-js/felicity-of-proxmark5/host/internal/protocol"
 )
 
 // parseInfo decodes the GET_INFO payload. The C reference returns JSON; the
@@ -89,4 +91,24 @@ func parseTLVInfo(payload []byte) (Info, error) {
 	}
 
 	return info, nil
+}
+
+// Info describes the running firmware.
+type Info struct {
+	Name      string `json:"name"`
+	Felica    bool   `json:"felica"`
+	NFCB      bool   `json:"nfcb"`
+	Build     string `json:"-"`
+	Version   uint32 `json:"-"`
+	Protocols []byte `json:"-"`
+	Commands  []byte `json:"-"`
+}
+
+// GetInfo asks the firmware what it supports.
+func (d *Device) GetInfo() (Info, error) {
+	resp, err := d.roundTrip(protocol.CmdGetInfo, nil)
+	if err != nil {
+		return Info{}, err
+	}
+	return parseInfo(resp.Payload)
 }

@@ -89,9 +89,7 @@ impl TargetSession {
             let system_code = self.active_system?;
             let system = self.profile.system(system_code)?;
             let (tx, len) = match command {
-                CMD_REQUEST_SERVICE => {
-                    request_service_response_for(frame, &self.profile, system)
-                }
+                CMD_REQUEST_SERVICE => request_service_response_for(frame, &self.profile, system),
                 CMD_REQUEST_RESPONSE => request_response_response_for(frame, &self.profile),
                 CMD_READ_WITHOUT_ENCRYPTION => {
                     read_without_encryption_response_for(frame, &self.profile, system)

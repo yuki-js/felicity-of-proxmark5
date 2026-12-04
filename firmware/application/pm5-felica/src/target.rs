@@ -10,6 +10,10 @@ mod request_response;
 mod request_service;
 mod session;
 
+pub use card::{
+    read_without_encryption_response_for, request_response_response_for,
+    request_service_response_for,
+};
 #[cfg(test)]
 pub use profile::{
     TARGET_BLOCK_SIZE, TARGET_IDM, TARGET_MODE, TARGET_NO_KEY_VERSION, TARGET_NODE_KEY_VERSION,
@@ -17,18 +21,14 @@ pub use profile::{
     TARGET_READ_WRITE_BLOCK_COUNT, TARGET_READ_WRITE_BLOCKS, TARGET_SERVICE_READ_ONLY,
     TARGET_SERVICE_READ_WRITE, TARGET_SYSTEM_CODE,
 };
-pub use card::{
-    read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for,
-};
+#[cfg(test)]
+pub use read_without_encryption::read_without_encryption_response;
 pub use read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
     STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
 };
-#[cfg(test)]
-pub use read_without_encryption::read_without_encryption_response;
 #[cfg(test)]
 pub use request_response::request_response_response;
 #[cfg(test)]

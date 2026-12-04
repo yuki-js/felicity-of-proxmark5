@@ -44,8 +44,7 @@ pub(crate) fn run_emulate<P: Platform>(
         return (0, 0);
     }
 
-    let mut session =
-        pm5_felica::TargetSession::new(crate::default_profile::student_card());
+    let mut session = pm5_felica::TargetSession::new(crate::default_profile::student_card());
     let start = services.target_clock();
     let deadline = seconds as u32 * TICKS_PER_SECOND;
     let mut parser = pm5_felica::FelicaParser::new();

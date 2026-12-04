@@ -10,13 +10,13 @@
 //! AT32-only reset. This build starts at 460800 and falls back to 921600.
 
 use at32_spl_sys::{
-    CRM_DMA1_PERIPH_CLOCK, CRM_GPIOA_PERIPH_CLOCK, CRM_UART4_PERIPH_CLOCK, DMA1MUX_CHANNEL2_BASE,
-    DMA1_BASE, DMA1_CHANNEL2_BASE, DMA_DIR_PERIPHERAL_TO_MEMORY, DMA_PRIORITY_MEDIUM, DmaInitType,
-    GPIO_A, GPIO_PULL_NONE, USART_DATA_8BITS, USART_PARITY_NONE, USART_RDBF_FLAG, USART_ROERR_FLAG,
-    USART_STOP_1_BIT, USART_TDBE_FLAG, USART_TDC_FLAG, UART4_BASE, crm_periph_clock_enable,
-    dma_channel_enable, dma_data_number_get, dma_init, dma_reset, dmamux_enable, dmamux_init,
-    spl_gpio_mux, spl_gpio_mux_init, usart_data_receive, usart_data_transmit,
-    usart_dma_receiver_enable, usart_enable, usart_flag_get, usart_init,
+    CRM_DMA1_PERIPH_CLOCK, CRM_GPIOA_PERIPH_CLOCK, CRM_UART4_PERIPH_CLOCK,
+    DMA_DIR_PERIPHERAL_TO_MEMORY, DMA_PRIORITY_MEDIUM, DMA1_BASE, DMA1_CHANNEL2_BASE,
+    DMA1MUX_CHANNEL2_BASE, DmaInitType, GPIO_A, GPIO_PULL_NONE, UART4_BASE, USART_DATA_8BITS,
+    USART_PARITY_NONE, USART_RDBF_FLAG, USART_ROERR_FLAG, USART_STOP_1_BIT, USART_TDBE_FLAG,
+    USART_TDC_FLAG, crm_periph_clock_enable, dma_channel_enable, dma_data_number_get, dma_init,
+    dma_reset, dmamux_enable, dmamux_init, spl_gpio_mux, spl_gpio_mux_init, usart_data_receive,
+    usart_data_transmit, usart_dma_receiver_enable, usart_enable, usart_flag_get, usart_init,
     usart_parity_selection_config, usart_receiver_enable, usart_transmitter_enable,
 };
 use crc::{CRC_16_IBM_3740, Crc, Digest};
@@ -418,12 +418,11 @@ impl Bwm {
             return;
         }
 
-        let head = (RX_RING_SZ as u16 - dma_data_number_get(DMA1_CHANNEL2_BASE))
-            & (RX_RING_SZ as u16 - 1);
+        let head =
+            (RX_RING_SZ as u16 - dma_data_number_get(DMA1_CHANNEL2_BASE)) & (RX_RING_SZ as u16 - 1);
         while self.rx_tail != head {
-            let byte = unsafe {
-                core::ptr::read_volatile(rx_ring_ptr().add(self.rx_tail as usize))
-            };
+            let byte =
+                unsafe { core::ptr::read_volatile(rx_ring_ptr().add(self.rx_tail as usize)) };
             self.rx_tail = (self.rx_tail + 1) & (RX_RING_SZ as u16 - 1);
             self.parser.feed(byte, &mut self.host, &mut self.link);
         }

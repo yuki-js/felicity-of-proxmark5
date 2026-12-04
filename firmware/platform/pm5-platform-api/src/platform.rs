@@ -1,8 +1,6 @@
 //! The application-facing platform contract.
 
-use crate::{
-    Battery, Button, Bwm, Clock, FelicaTarget, Fpga, Iso18092, Leds, Power, Reboot, Usb,
-};
+use crate::{Battery, Button, Bwm, Clock, FelicaTarget, Fpga, Iso18092, Leds, Power, Reboot, Usb};
 
 /// Capabilities the application needs from the PM5 platform.
 ///
