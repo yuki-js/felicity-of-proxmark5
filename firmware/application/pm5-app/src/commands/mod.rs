@@ -7,6 +7,8 @@ mod fpga;
 use pm5_platform_api::Platform;
 use pm5_protocol::{Command, Dispatch, Frame, dispatch};
 
+use crate::felica::Emulator;
+
 /// The transport a request arrived on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Link {
@@ -16,7 +18,12 @@ pub(crate) enum Link {
     Bwm,
 }
 
-fn write_frame<P: Platform>(services: &mut P, link: Link, output: &mut [u8; 256], frame: &Frame) {
+fn write_frame<P: Platform>(
+    services: &mut P,
+    link: Link,
+    output: &mut [u8; 256],
+    frame: &Frame,
+) {
     if let Ok(len) = frame.encode(output) {
         match link {
             Link::Usb => {
@@ -41,6 +48,7 @@ fn reply<P: Platform>(
 }
 
 pub(crate) fn handle<P: Platform>(
+    emulator: &mut Emulator,
     services: &mut P,
     link: Link,
     output: &mut [u8; 256],
@@ -70,14 +78,14 @@ pub(crate) fn handle<P: Platform>(
             sequence,
             system_code,
         } => {
-            felica::poll(services, link, output, raw, sequence, system_code);
+            felica::poll(emulator, services, link, output, raw, sequence, system_code);
         }
         Dispatch::FelicaEmulate {
             sequence,
             seconds,
             slot_offset,
         } => {
-            felica::emulate(services, link, output, sequence, seconds, slot_offset);
+            felica::emulate(emulator, services, link, output, sequence, seconds, slot_offset);
         }
         Dispatch::FpgaSetPwm { sequence, duty } => {
             fpga::set_pwm(services, link, output, sequence, duty);
