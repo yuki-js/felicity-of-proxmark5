@@ -4,11 +4,13 @@ use pm5_platform_api::{Led, Platform};
 use pm5_protocol::Decoder;
 
 use crate::commands::{self, Link};
+use crate::felica::Emulator;
 
 /// The felicity-pm5 application.
 pub struct FelicityApp {
     usb_decoder: Decoder,
     bwm_decoder: Decoder,
+    emulator: Emulator,
     output: [u8; 256],
     raw: [u8; 16384],
     last_connected: bool,
@@ -20,6 +22,7 @@ impl FelicityApp {
         Self {
             usb_decoder: Decoder::new(),
             bwm_decoder: Decoder::new(),
+            emulator: Emulator::new(),
             output: [0; 256],
             raw: [0; 16384],
             last_connected: false,
@@ -29,11 +32,21 @@ impl FelicityApp {
 
 impl FelicityApp {
     /// Runs the application against the platform capabilities.
+    ///
+    /// The target listens from boot. Each iteration gives the target most of
+    /// the loop period and then services the host links, so a host command
+    /// still runs while the card answers a reader.
     pub fn run<P: Platform>(&mut self, services: &mut P) -> ! {
         services.all_off();
+        let _ = self.emulator.start(services);
 
         loop {
             services.poll();
+
+            if !self.emulator.active() {
+                let _ = self.emulator.start(services);
+            }
+            self.emulator.run_for(services, 10);
 
             let connected = services.connected();
             if connected != self.last_connected {
@@ -45,23 +58,29 @@ impl FelicityApp {
 
             let n = services.read(&mut buf);
             if n > 0 {
+                let decoder = &mut self.usb_decoder;
+                let emulator = &mut self.emulator;
                 let output = &mut self.output;
                 let raw = &mut self.raw;
-                self.usb_decoder.feed(&buf[..n], |frame| {
-                    commands::handle(services, Link::Usb, output, raw, &frame)
+                decoder.feed(&buf[..n], |frame| {
+                    commands::handle(emulator, services, Link::Usb, output, raw, &frame)
                 });
             }
 
             let n = services.bwm_read(&mut buf);
             if n > 0 {
+                let decoder = &mut self.bwm_decoder;
+                let emulator = &mut self.emulator;
                 let output = &mut self.output;
                 let raw = &mut self.raw;
-                self.bwm_decoder.feed(&buf[..n], |frame| {
-                    commands::handle(services, Link::Bwm, output, raw, &frame)
+                decoder.feed(&buf[..n], |frame| {
+                    commands::handle(emulator, services, Link::Bwm, output, raw, &frame)
                 });
             }
 
-            services.delay_ms(10);
+            /* The target already held the loop for a full period. Do not add
+             * a delay here: the FPGA receive buffer is small, and a gap long
+             * enough for a Polling request loses its bytes. */
         }
     }
 }

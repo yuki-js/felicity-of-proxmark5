@@ -2,8 +2,10 @@ use pm5_platform_api::Platform;
 use pm5_protocol::{Command, encode_felica_emulate, encode_felica_poll};
 
 use super::{Link, reply};
+use crate::felica::Emulator;
 
 pub(super) fn poll<P: Platform>(
+    emulator: &mut Emulator,
     services: &mut P,
     link: Link,
     output: &mut [u8; 256],
@@ -11,6 +13,9 @@ pub(super) fn poll<P: Platform>(
     sequence: u8,
     system_code: u16,
 ) {
+    /* The reader needs the FPGA modulation mode, so stop the target
+     * for the transaction. The main loop starts it again. */
+    emulator.stop(services);
     let result = crate::felica::poll(services, system_code, raw);
     let payload = encode_felica_poll(
         result.status,
@@ -33,6 +38,7 @@ pub(super) fn poll<P: Platform>(
 }
 
 pub(super) fn emulate<P: Platform>(
+    emulator: &mut Emulator,
     services: &mut P,
     link: Link,
     output: &mut [u8; 256],
@@ -40,7 +46,8 @@ pub(super) fn emulate<P: Platform>(
     seconds: u8,
     slot_offset: i16,
 ) {
-    let (requests, responses) = crate::felica::run_emulate(services, seconds, slot_offset);
+    let (requests, responses) =
+        crate::felica::run_emulate(emulator, services, seconds, slot_offset);
     let payload = encode_felica_emulate(requests, responses);
     reply(
         services,
