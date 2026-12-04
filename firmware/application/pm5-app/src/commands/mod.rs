@@ -1,0 +1,93 @@
+//! Host command dispatch and response handling.
+
+mod bwm;
+mod felica;
+mod fpga;
+
+use pm5_platform_api::Platform;
+use pm5_protocol::{Command, Dispatch, Frame, dispatch};
+
+/// The transport a request arrived on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Link {
+    /// USB CDC.
+    Usb,
+    /// BWM forwarded traffic over BLE or WiFi.
+    Bwm,
+}
+
+fn write_frame<P: Platform>(services: &mut P, link: Link, output: &mut [u8; 256], frame: &Frame) {
+    if let Ok(len) = frame.encode(output) {
+        match link {
+            Link::Usb => {
+                let _ = services.write(&output[..len]);
+            }
+            Link::Bwm => services.bwm_write(&output[..len]),
+        }
+    }
+}
+
+fn reply<P: Platform>(
+    services: &mut P,
+    link: Link,
+    output: &mut [u8; 256],
+    command: Command,
+    sequence: u8,
+    payload: &[u8],
+) {
+    if let Ok(frame) = Frame::response(command, sequence, payload) {
+        write_frame(services, link, output, &frame);
+    }
+}
+
+pub(crate) fn handle<P: Platform>(
+    services: &mut P,
+    link: Link,
+    output: &mut [u8; 256],
+    raw: &mut [u8; 16384],
+    frame: &Frame,
+) {
+    match dispatch(frame) {
+        Dispatch::Reply(response) => {
+            write_frame(services, link, output, &response);
+        }
+        Dispatch::ReplyThenReboot(response) => {
+            write_frame(services, link, output, &response);
+            services.reboot_to_bootloader();
+        }
+        Dispatch::ReplyThenPowerOff(response) => {
+            write_frame(services, link, output, &response);
+            services.delay_ms(100);
+            services.power_off();
+        }
+        Dispatch::FpgaInfo { sequence } => {
+            fpga::info(services, link, output, sequence);
+        }
+        Dispatch::FpgaSscTest { sequence, mode } => {
+            fpga::ssc_test(services, link, output, sequence, mode);
+        }
+        Dispatch::FelicaPoll {
+            sequence,
+            system_code,
+        } => {
+            felica::poll(services, link, output, raw, sequence, system_code);
+        }
+        Dispatch::FelicaEmulate {
+            sequence,
+            seconds,
+            slot_offset,
+        } => {
+            felica::emulate(services, link, output, sequence, seconds, slot_offset);
+        }
+        Dispatch::FpgaSetPwm { sequence, duty } => {
+            fpga::set_pwm(services, link, output, sequence, duty);
+        }
+        Dispatch::BwmStatus { sequence } => {
+            bwm::bwm_status(services, link, output, sequence);
+        }
+        Dispatch::BatteryStatus { sequence } => {
+            bwm::battery_status(services, link, output, sequence);
+        }
+        Dispatch::Ignore => {}
+    }
+}

@@ -33,11 +33,6 @@ pub use command::{
     RES_POLLING, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
 };
 pub use crc::crc16_xmodem;
-pub use profile::{
-    AreaProfile, BLOCK_SIZE, CardProfile, MAX_AREAS, MAX_BLOCKS, MAX_SERVICES, MAX_SYSTEMS,
-    PROFILE_MAGIC, PROFILE_VERSION, ServiceProfile, StoreError, SystemProfile, decode_stored,
-    encode_stored,
-};
 pub use frame::{
     MAX_FRAME, SYNC, TARGET_FRAME_OVERHEAD, TARGET_MAX_DATA, TARGET_PREAMBLE, TARGET_TRAILER,
     response_frame, target_frame, target_response_frame,
@@ -48,6 +43,11 @@ pub use poll::{
     POLL_RESPONSE_MAX_FRAME, POLL_RESPONSE_PREAMBLE, POLL_RESPONSE_TRAILER, PollRequest,
     PollResult, RAW_DIAG_LEN, parse_poll, parse_poll_request, poll_frame, poll_request,
     poll_response, polling_system_matches, target_response,
+};
+pub use profile::{
+    AreaProfile, BLOCK_SIZE, CardProfile, MAX_AREAS, MAX_BLOCKS, MAX_SERVICES, MAX_SYSTEMS,
+    PROFILE_MAGIC, PROFILE_VERSION, ServiceProfile, StoreError, SystemProfile, decode_stored,
+    encode_stored,
 };
 pub use target::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,

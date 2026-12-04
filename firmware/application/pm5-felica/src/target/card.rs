@@ -186,6 +186,14 @@ pub fn read_without_encryption_response_for(
     )
 }
 
-fn read_error(idm: &[u8; 8], status_flag1: u8, status_flag2: u8) -> Option<([u8; MAX_FRAME], usize)> {
-    target_frame(idm, RES_READ_WITHOUT_ENCRYPTION, &[status_flag1, status_flag2])
+fn read_error(
+    idm: &[u8; 8],
+    status_flag1: u8,
+    status_flag2: u8,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    target_frame(
+        idm,
+        RES_READ_WITHOUT_ENCRYPTION,
+        &[status_flag1, status_flag2],
+    )
 }
