@@ -5,7 +5,7 @@ use crate::crc::crc16_xmodem;
 use super::CardProfile;
 
 /// Current profile format version.
-pub const PROFILE_VERSION: u8 = 1;
+pub const PROFILE_VERSION: u8 = 2;
 /// Magic for the stored profile envelope.
 pub const PROFILE_MAGIC: [u8; 2] = *b"PF";
 

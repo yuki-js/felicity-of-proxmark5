@@ -103,7 +103,15 @@ pub fn read_without_encryption_response_for(
         services[index] = u16::from_le_bytes(*service);
     }
     for (index, &service) in services[..service_count].iter().enumerate() {
-        if system.service(service).is_none() {
+        let Some(svc) = system.service(service) else {
+            return read_error(
+                &profile.idm,
+                (index + 1) as u8,
+                STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+            );
+        };
+        // Keyed services require Authentication1/2 and the secure Read command.
+        if svc.requires_key() {
             return read_error(
                 &profile.idm,
                 (index + 1) as u8,

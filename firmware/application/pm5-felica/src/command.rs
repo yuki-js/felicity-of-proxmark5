@@ -16,3 +16,15 @@ pub const RES_REQUEST_RESPONSE: u8 = 0x05;
 pub const CMD_READ_WITHOUT_ENCRYPTION: u8 = 0x06;
 /// Read Without Encryption response (U-MAN 4.4.5).
 pub const RES_READ_WITHOUT_ENCRYPTION: u8 = 0x07;
+/// Authentication1 command (DES).
+pub const CMD_AUTHENTICATION1: u8 = 0x10;
+/// Authentication1 response (DES).
+pub const RES_AUTHENTICATION1: u8 = 0x11;
+/// Authentication2 command (DES).
+pub const CMD_AUTHENTICATION2: u8 = 0x12;
+/// Authentication2 response (DES).
+pub const RES_AUTHENTICATION2: u8 = 0x13;
+/// Read command (DES secure messaging).
+pub const CMD_READ: u8 = 0x14;
+/// Read response (DES secure messaging).
+pub const RES_READ: u8 = 0x15;
