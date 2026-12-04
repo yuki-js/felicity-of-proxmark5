@@ -6,7 +6,7 @@ use super::{Link, reply};
 pub(super) fn info<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     sequence: u8,
 ) {
     let payload = match services.fpga_info() {
@@ -26,7 +26,7 @@ pub(super) fn info<P: Platform>(
 pub(super) fn ssc_test<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     sequence: u8,
     mode: u8,
 ) {
@@ -47,7 +47,7 @@ pub(super) fn ssc_test<P: Platform>(
 pub(super) fn set_pwm<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     sequence: u8,
     duty: u16,
 ) {

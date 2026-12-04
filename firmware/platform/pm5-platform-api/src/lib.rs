@@ -14,6 +14,7 @@ mod iso18092;
 mod led;
 mod platform;
 mod power;
+mod profile_flash;
 mod usb;
 
 pub use battery::{Battery, BatteryStatus};
@@ -25,4 +26,5 @@ pub use iso18092::{FelicaTarget, Iso18092};
 pub use led::{Led, Leds};
 pub use platform::Platform;
 pub use power::{Power, Reboot};
+pub use profile_flash::ProfileFlash;
 pub use usb::Usb;

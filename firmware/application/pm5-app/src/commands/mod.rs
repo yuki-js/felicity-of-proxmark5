@@ -3,6 +3,7 @@
 mod bwm;
 mod felica;
 mod fpga;
+mod profile;
 
 use pm5_platform_api::Platform;
 use pm5_protocol::{Command, Dispatch, Frame, dispatch};
@@ -18,12 +19,7 @@ pub(crate) enum Link {
     Bwm,
 }
 
-fn write_frame<P: Platform>(
-    services: &mut P,
-    link: Link,
-    output: &mut [u8; 256],
-    frame: &Frame,
-) {
+fn write_frame<P: Platform>(services: &mut P, link: Link, output: &mut [u8; 1024], frame: &Frame) {
     if let Ok(len) = frame.encode(output) {
         match link {
             Link::Usb => {
@@ -37,7 +33,7 @@ fn write_frame<P: Platform>(
 fn reply<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     command: Command,
     sequence: u8,
     payload: &[u8],
@@ -47,12 +43,16 @@ fn reply<P: Platform>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     raw: &mut [u8; 16384],
+    profile: &mut pm5_felica::CardProfile,
+    profile_rx_total: &mut usize,
+    profile_rx_filled: &mut usize,
     frame: &Frame,
 ) {
     match dispatch(frame) {
@@ -105,7 +105,48 @@ pub(crate) fn handle<P: Platform>(
             seconds,
             slot_offset,
         } => {
-            felica::emulate(emulator, services, link, output, sequence, seconds, slot_offset);
+            felica::emulate(
+                emulator,
+                services,
+                link,
+                output,
+                profile,
+                sequence,
+                seconds,
+                slot_offset,
+            );
+        }
+        Dispatch::GetProfile { sequence, offset } => {
+            profile::get_profile(
+                services,
+                link,
+                output,
+                raw,
+                profile,
+                profile_rx_total,
+                profile_rx_filled,
+                sequence,
+                offset,
+            );
+        }
+        Dispatch::SetProfile {
+            sequence,
+            total,
+            offset,
+        } => {
+            profile::set_profile(
+                services,
+                link,
+                output,
+                raw,
+                profile,
+                profile_rx_total,
+                profile_rx_filled,
+                sequence,
+                total as usize,
+                offset as usize,
+                frame.payload(),
+            );
         }
         Dispatch::FpgaSetPwm { sequence, duty } => {
             fpga::set_pwm(services, link, output, sequence, duty);

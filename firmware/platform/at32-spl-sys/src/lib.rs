@@ -8,6 +8,7 @@
 
 mod crm;
 mod dma;
+mod flash;
 mod gpio;
 mod spi;
 mod system;
@@ -16,6 +17,7 @@ mod usart;
 
 pub use crm::*;
 pub use dma::*;
+pub use flash::*;
 pub use gpio::*;
 pub use spi::*;
 pub use system::*;
