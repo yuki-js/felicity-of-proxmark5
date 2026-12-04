@@ -13,7 +13,7 @@ import (
 func main() {
 	port := flag.String("port", "", "empty uses the fake device; tcp://host:port uses pm5proxy")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: pm5ctl [-port PORT] <ping|info|power-off|fpga-info|felica-poll [system_code]|felica-read <system_code> <service_code> <block> [block...]|felica-emulate [seconds] [slot_offset]|pwm <value>|ssc-test [felica|sniff|probe|listen]|bwm-status|battery|reboot-bootloader>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -48,6 +48,8 @@ func main() {
 		cmdSSCTest(d, args)
 	case "felica-poll":
 		cmdFelicaPoll(d, args)
+	case "felica-read":
+		cmdFelicaRead(d, args)
 	case "felica-emulate":
 		cmdFelicaEmulate(d, args)
 	case "bwm-status":
