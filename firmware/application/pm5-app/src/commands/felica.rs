@@ -13,9 +13,21 @@ pub(super) fn poll<P: Platform>(
     sequence: u8,
     system_code: u16,
 ) {
-    /* The reader needs the FPGA modulation mode, so stop the target
-     * for the transaction. The main loop starts it again. */
-    emulator.stop(services);
+    /* Reader commands stop the card emulator while the FPGA is in reader mode.
+     * If the emulator is active, stopping it would make a smartphone lose the
+     * tag. Return a busy status and keep the emulator running. */
+    if emulator.active() {
+        let payload = encode_felica_poll(3, 0, 0, false, 0, &[0; 16], &[0; 8], &[0; 8]);
+        reply(
+            services,
+            link,
+            output,
+            Command::FelicaPoll,
+            sequence,
+            &payload,
+        );
+        return;
+    }
     let result = crate::felica::poll(services, system_code, raw);
     let payload = encode_felica_poll(
         result.status,
@@ -49,9 +61,21 @@ pub(super) fn read<P: Platform>(
     block_count: u8,
     blocks: &[u16; 8],
 ) {
-    /* The reader needs the FPGA modulation mode, so stop the target
-     * for the transaction. The main loop starts it again. */
-    emulator.stop(services);
+    /* Reader commands stop the card emulator while the FPGA is in reader mode.
+     * If the emulator is active, stopping it would make a smartphone lose the
+     * tag. Return a busy status and keep the emulator running. */
+    if emulator.active() {
+        let payload = encode_felica_read(3, 0xff, 0xff, 0, &[]);
+        reply(
+            services,
+            link,
+            output,
+            Command::FelicaRead,
+            sequence,
+            &payload[..4],
+        );
+        return;
+    }
     let result = crate::felica::read(
         services,
         system_code,

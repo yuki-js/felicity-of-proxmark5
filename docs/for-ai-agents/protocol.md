@@ -133,8 +133,10 @@ off. The 16 KB window keeps the field on for about 1.8 s, so a card emulator
 can answer through its USB round trip. The Rust `pm5-felica` parser skips
 leading zeros, finds the sync at a bit offset in either polarity, checks the
 length and CRC, and returns IDm and PMm. The response status is 0 for success, 1 for no or invalid card
-response, and 2 for a local FPGA/setup error. `state`, `len`, `crc_ok`, and
-the first raw SSC bytes from the first non-zero sample are diagnostics.
+response, 2 for a local FPGA/setup error, and 3 when the card emulator is
+active and the command is rejected to avoid interrupting it. `state`, `len`,
+`crc_ok`, and the first raw SSC bytes from the first non-zero sample are
+diagnostics.
 
 `FELICA_READ` polls a card with the given system code, then sends a Read
 Without Encryption command (U-MAN 4.4.5) for one service code and an explicit
@@ -142,7 +144,7 @@ block list. The request payload is `system_code` u16 LE, `service_code` u16
 LE, `block_count` u8, and `block_count` block numbers as u8 values. The
 response payload is `status` u8, `status_flag1` u8, `status_flag2` u8,
 `block_count` u8, then `block_count * 16` bytes of block data. `status` uses
-the same 0/1/2 convention as `FELICA_POLL`; `status_flag1` and `status_flag2`
+the same 0/1/2/3 convention as `FELICA_POLL`; `status_flag1` and `status_flag2`
 are the FeliCa Status Flags from the card response.
 
 On the PM5, `FPGA_INFO` and all SSC modes run. `FELICA_POLL` returned the
