@@ -66,6 +66,22 @@ pub enum Dispatch {
         /// 12-bit PWM low-count.
         duty: u16,
     },
+    /// Read the stored card profile in chunks.
+    GetProfile {
+        /// Request sequence number.
+        sequence: u8,
+        /// Byte offset into the stored profile envelope.
+        offset: u16,
+    },
+    /// Write the card profile to flash in chunks.
+    SetProfile {
+        /// Request sequence number.
+        sequence: u8,
+        /// Total size of the profile envelope.
+        total: u16,
+        /// Byte offset of this chunk.
+        offset: u16,
+    },
     /// Report the BWM transport state.
     BwmStatus {
         /// Request sequence number.
@@ -175,6 +191,34 @@ pub fn dispatch(request: &Frame) -> Dispatch {
             Dispatch::FpgaSetPwm {
                 sequence: request.sequence,
                 duty,
+            }
+        }
+        Command::GetProfile => {
+            let payload = request.payload();
+            let offset = if payload.len() >= 2 {
+                u16::from_le_bytes([payload[0], payload[1]])
+            } else {
+                0
+            };
+            Dispatch::GetProfile {
+                sequence: request.sequence,
+                offset,
+            }
+        }
+        Command::SetProfile => {
+            let payload = request.payload();
+            let (total, offset) = if payload.len() >= 4 {
+                (
+                    u16::from_le_bytes([payload[0], payload[1]]),
+                    u16::from_le_bytes([payload[2], payload[3]]),
+                )
+            } else {
+                (0, 0)
+            };
+            Dispatch::SetProfile {
+                sequence: request.sequence,
+                total,
+                offset,
             }
         }
         Command::BwmStatus => Dispatch::BwmStatus {

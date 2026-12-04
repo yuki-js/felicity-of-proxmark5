@@ -11,9 +11,12 @@ pub struct FelicityApp {
     usb_decoder: Decoder,
     bwm_decoder: Decoder,
     emulator: Emulator,
-    output: [u8; 256],
+    output: [u8; 1024],
     raw: [u8; 16384],
     last_connected: bool,
+    profile: pm5_felica::CardProfile,
+    profile_rx_total: usize,
+    profile_rx_filled: usize,
 }
 
 impl FelicityApp {
@@ -23,9 +26,12 @@ impl FelicityApp {
             usb_decoder: Decoder::new(),
             bwm_decoder: Decoder::new(),
             emulator: Emulator::new(),
-            output: [0; 256],
+            output: [0; 1024],
             raw: [0; 16384],
             last_connected: false,
+            profile: crate::default_profile::student_card(),
+            profile_rx_total: 0,
+            profile_rx_filled: 0,
         }
     }
 }
@@ -38,12 +44,19 @@ impl FelicityApp {
     /// still runs while the card answers a reader.
     pub fn run<P: Platform>(&mut self, services: &mut P) -> ! {
         services.all_off();
+        if let Some(profile) = crate::profile::load(services, &mut self.raw) {
+            self.profile = profile;
+        } else {
+            self.profile = crate::default_profile::student_card();
+        }
+        self.emulator.set_profile(self.profile.clone());
         let _ = self.emulator.start(services);
 
         loop {
             services.poll();
 
             if !self.emulator.active() {
+                self.emulator.set_profile(self.profile.clone());
                 let _ = self.emulator.start(services);
             }
             self.emulator.run_for(services, 10);
@@ -62,8 +75,21 @@ impl FelicityApp {
                 let emulator = &mut self.emulator;
                 let output = &mut self.output;
                 let raw = &mut self.raw;
+                let profile = &mut self.profile;
+                let profile_rx_total = &mut self.profile_rx_total;
+                let profile_rx_filled = &mut self.profile_rx_filled;
                 decoder.feed(&buf[..n], |frame| {
-                    commands::handle(emulator, services, Link::Usb, output, raw, &frame)
+                    commands::handle(
+                        emulator,
+                        services,
+                        Link::Usb,
+                        output,
+                        raw,
+                        profile,
+                        profile_rx_total,
+                        profile_rx_filled,
+                        &frame,
+                    )
                 });
             }
 
@@ -73,8 +99,21 @@ impl FelicityApp {
                 let emulator = &mut self.emulator;
                 let output = &mut self.output;
                 let raw = &mut self.raw;
+                let profile = &mut self.profile;
+                let profile_rx_total = &mut self.profile_rx_total;
+                let profile_rx_filled = &mut self.profile_rx_filled;
                 decoder.feed(&buf[..n], |frame| {
-                    commands::handle(emulator, services, Link::Bwm, output, raw, &frame)
+                    commands::handle(
+                        emulator,
+                        services,
+                        Link::Bwm,
+                        output,
+                        raw,
+                        profile,
+                        profile_rx_total,
+                        profile_rx_filled,
+                        &frame,
+                    )
                 });
             }
 

@@ -8,7 +8,7 @@ pub(super) fn poll<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     raw: &mut [u8; 16384],
     sequence: u8,
     system_code: u16,
@@ -41,7 +41,7 @@ pub(super) fn read<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     raw: &mut [u8; 16384],
     sequence: u8,
     system_code: u16,
@@ -81,13 +81,14 @@ pub(super) fn emulate<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
+    profile: &pm5_felica::CardProfile,
     sequence: u8,
     seconds: u8,
     slot_offset: i16,
 ) {
     let (requests, responses) =
-        crate::felica::run_emulate(emulator, services, seconds, slot_offset);
+        crate::felica::run_emulate(emulator, services, profile, seconds, slot_offset);
     let payload = encode_felica_emulate(requests, responses);
     reply(
         services,

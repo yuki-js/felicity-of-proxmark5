@@ -176,3 +176,28 @@ fn felica_read_parses_payload() {
     let bad = Frame::request(Command::FelicaRead, 21, &[0x00, 0x00]).unwrap();
     assert!(matches!(dispatch(&bad), Dispatch::Ignore));
 }
+
+#[test]
+fn get_profile_carries_offset() {
+    let request = Frame::request(Command::GetProfile, 20, &[0x34, 0x12]).unwrap();
+    assert!(matches!(
+        dispatch(&request),
+        Dispatch::GetProfile {
+            sequence: 20,
+            offset: 0x1234
+        }
+    ));
+}
+
+#[test]
+fn set_profile_carries_total_and_offset() {
+    let request = Frame::request(Command::SetProfile, 21, &[0x78, 0x56, 0x34, 0x12, 0xaa]).unwrap();
+    assert!(matches!(
+        dispatch(&request),
+        Dispatch::SetProfile {
+            sequence: 21,
+            total: 0x5678,
+            offset: 0x1234
+        }
+    ));
+}

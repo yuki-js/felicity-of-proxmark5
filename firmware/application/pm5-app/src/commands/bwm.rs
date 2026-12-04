@@ -6,7 +6,7 @@ use super::{Link, reply};
 pub(super) fn bwm_status<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     sequence: u8,
 ) {
     let mut payload = [0u8; 6];
@@ -26,7 +26,7 @@ pub(super) fn bwm_status<P: Platform>(
 pub(super) fn battery_status<P: Platform>(
     services: &mut P,
     link: Link,
-    output: &mut [u8; 256],
+    output: &mut [u8; 1024],
     sequence: u8,
 ) {
     let status = services.battery_status();

@@ -129,7 +129,7 @@ pub(crate) fn read<P: Platform>(
     out
 }
 
-/// A FeliCa target that answers the default card profile without blocking.
+/// A FeliCa target that answers the configured card profile without blocking.
 ///
 /// The application starts it at boot and feeds it a slice of every main-loop
 /// iteration. A command that needs the reader stops it and the main loop
@@ -137,6 +137,7 @@ pub(crate) fn read<P: Platform>(
 pub(crate) struct Emulator {
     session: pm5_felica::TargetSession,
     parser: pm5_felica::FelicaParser,
+    profile: pm5_felica::CardProfile,
     slot_offset: i16,
     active: bool,
     requests: u16,
@@ -146,9 +147,11 @@ pub(crate) struct Emulator {
 impl Emulator {
     /// Creates an inactive emulator over the default profile.
     pub(crate) fn new() -> Self {
+        let profile = crate::default_profile::student_card();
         Self {
-            session: pm5_felica::TargetSession::new(crate::default_profile::student_card()),
+            session: pm5_felica::TargetSession::new(profile.clone()),
             parser: pm5_felica::FelicaParser::new(),
+            profile,
             slot_offset: 0,
             active: false,
             requests: 0,
@@ -161,12 +164,17 @@ impl Emulator {
         self.active
     }
 
-    /// Starts target mode and resets the session to the default profile.
+    /// Sets the profile used when the emulator (re)starts.
+    pub(crate) fn set_profile(&mut self, profile: pm5_felica::CardProfile) {
+        self.profile = profile;
+    }
+
+    /// Starts target mode and resets the session to the current profile.
     pub(crate) fn start<P: Platform>(&mut self, services: &mut P) -> bool {
         if self.active {
             return true;
         }
-        self.session = pm5_felica::TargetSession::new(crate::default_profile::student_card());
+        self.session = pm5_felica::TargetSession::new(self.profile.clone());
         self.parser.reset();
         self.active = services.target_start();
         self.active
@@ -244,10 +252,12 @@ impl Emulator {
 pub(crate) fn run_emulate<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
+    profile: &pm5_felica::CardProfile,
     seconds: u8,
     slot_offset: i16,
 ) -> (u16, u16) {
     emulator.stop(services);
+    emulator.set_profile(profile.clone());
     emulator.set_slot_offset(slot_offset);
     emulator.reset_counts();
     if !emulator.start(services) {

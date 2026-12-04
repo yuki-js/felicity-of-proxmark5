@@ -7,13 +7,14 @@
 mod battery;
 mod board;
 mod bwm;
+mod profile_flash;
 mod vector;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use panic_halt as _;
 use pm5_platform_api::{
     Battery, BatteryStatus, Button, Bwm, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds,
-    Platform, Power, Reboot, SscCapture, Usb,
+    Platform, Power, ProfileFlash, Reboot, SscCapture, Usb,
 };
 
 pub use cortex_m_rt;
@@ -447,6 +448,42 @@ impl Power for Services {
     }
 }
 
+
+impl ProfileFlash for System {
+    fn profile_flash_size(&self) -> usize {
+        profile_flash::PROFILE_FLASH_SIZE
+    }
+
+    fn profile_flash_read(&self, offset: usize, buf: &mut [u8]) -> bool {
+        profile_flash::read(offset, buf)
+    }
+
+    fn profile_flash_erase(&mut self) -> bool {
+        profile_flash::erase()
+    }
+
+    fn profile_flash_write(&mut self, offset: usize, data: &[u8]) -> bool {
+        profile_flash::write(offset, data)
+    }
+}
+
+impl ProfileFlash for Services {
+    fn profile_flash_size(&self) -> usize {
+        self.system.profile_flash_size()
+    }
+
+    fn profile_flash_read(&self, offset: usize, buf: &mut [u8]) -> bool {
+        self.system.profile_flash_read(offset, buf)
+    }
+
+    fn profile_flash_erase(&mut self) -> bool {
+        self.system.profile_flash_erase()
+    }
+
+    fn profile_flash_write(&mut self, offset: usize, data: &[u8]) -> bool {
+        self.system.profile_flash_write(offset, data)
+    }
+}
 /// Boots the board, runs the recovery window, initialises USB, and invokes the
 /// supplied application entry. The application is not started if USB fails.
 pub fn boot(run: impl FnOnce(&mut Services) -> !) -> ! {
