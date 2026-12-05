@@ -48,7 +48,14 @@ forward:
 `prepare.sh` deletes the temporary kubeconfigs after `pm5ctl` reaches the
 proxy. Leave the Job and Pod running. The user handles cleanup.
 
-## 5. Known failure: `/dev/ttyACM0` permission denied
+## 5. Known failure: USB device node permission denied
+
+If the SSH user cannot open a USB device node because of permissions, use
+`dssh.sh` to run `sudo -n chmod 666` on that device node. This `chmod` is
+permanently allowed for PM5 and RC-S380 USB device nodes. Never use
+`kubectl exec` or `kubectl cp` for this.
+
+### PM5 `/dev/ttyACM0`
 
 If `lsusb` shows the PM5 and `/dev/ttyACM0` exists, but `pm5proxy` logs
 `open /dev/ttyACM0: Permission denied`, the SSH user cannot open the device
@@ -69,12 +76,27 @@ read-only check:
 ./host/scripts/dssh.sh 'lsusb; ls -l /dev/ttyACM0; id; tail -20 /tmp/pm5proxy.log'
 ```
 
-The device-node `chmod` is permanently allowed. `chmod` changes only the
-device node mode. The node returns to `root:dialout 0660` when the PM5
-re-enumerates, so repeat the fix after a reset by running `prepare.sh` again.
-Never use `kubectl exec` or `kubectl cp` for this. If the SSH user does not
-have passwordless sudo, stop and report; the permanent fix is to add `user`
-to `dialout` in the dejima pod.
+The node returns to `root:dialout 0660` when the PM5 re-enumerates, so repeat
+the fix after a reset by running `prepare.sh` again.
+
+### RC-S380 `/dev/bus/usb/<bus>/<dev>`
+
+If `rcs380` fails with `PermissionDenied` when opening an RC-S380, check the
+USB node:
+
+```bash
+./host/scripts/dssh.sh 'lsusb | grep -i 054c; ls -l /dev/bus/usb/<bus>/<dev>; id'
+```
+
+Apply the fix through `dssh.sh`, then retry the `rcs380` command:
+
+```bash
+./host/scripts/dssh.sh 'sudo -n chmod 666 /dev/bus/usb/<bus>/<dev>'
+```
+
+If the SSH user does not have passwordless sudo, stop and report; the
+permanent fix is to give the SSH user access to the device node in the dejima
+pod.
 
 ## 6. RC-S380 FeliCa diagnostics
 
@@ -120,8 +142,10 @@ If the RC-S380 fails to open its USB device, check the node through `dssh.sh`:
 ./host/scripts/dssh.sh 'id'
 ```
 
-If the node is `root`-only and the SSH user cannot open it, stop and report.
-Do not use `kubectl exec` or `kubectl cp` for the RC-S380.
+If the SSH user cannot open the node because of permissions, apply the
+device-node `chmod` described in section 5 and retry the command. If the SSH
+user does not have passwordless sudo, stop and report. Do not use
+`kubectl exec` or `kubectl cp` for the RC-S380.
 
 Stop the emulator through `dssh.sh` when the test is done:
 

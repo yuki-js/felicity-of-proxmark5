@@ -34,9 +34,11 @@
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
-- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, retry
-  `host/scripts/prepare.sh`. `prepare.sh` applies the device-node fix in
-  section 5 of `docs/for-ai-agents/dejima-access.md`. This `chmod` is
+- If the SSH user cannot open the PM5 `/dev/ttyACM0` or an RC-S380
+  `/dev/bus/usb/<bus>/<dev>` node because of permissions, run
+  `host/scripts/dssh.sh 'sudo -n chmod 666 <device-node>'` and retry the
+  command. For `/dev/ttyACM0`, retrying `host/scripts/prepare.sh` is also
+  enough because `prepare.sh` applies the same fix. This `chmod` is
   permanently allowed.
 - Flash the PM5 only by section 7 of `docs/for-ai-agents/dejima-access.md`
   through `host/scripts/flash.sh`. Never use `kubectl exec` or `kubectl cp`.
