@@ -7,7 +7,7 @@ OPENCODE_DIR=/tmp/opencode
 IMAGE=${1:-"$PWD/firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin"}
 SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
-SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p "$SSH_PORT")
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p "$SSH_PORT")
 
 pm5ctl() {
   "$OPENCODE_DIR/pm5ctl" -port tcp://127.0.0.1:4000 "$@"

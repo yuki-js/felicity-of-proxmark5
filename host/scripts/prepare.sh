@@ -8,7 +8,7 @@ SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
 DEVPOD_KC="$OPENCODE_DIR/devpod-kubeconfig"
 ADMIN_KC="$OPENCODE_DIR/admin-kubeconfig"
-SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p "$SSH_PORT")
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p "$SSH_PORT")
 
 mkdir -p "$OPENCODE_DIR"
 

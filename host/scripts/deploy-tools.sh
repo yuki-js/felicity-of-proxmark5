@@ -8,8 +8,8 @@ REPO=$(cd -- "$SCRIPT_DIR/../.." && pwd)
 OPENCODE_DIR=/tmp/opencode
 SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
-SCP_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -P "$SSH_PORT")
-SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p "$SSH_PORT")
+SCP_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -P "$SSH_PORT")
+SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p "$SSH_PORT")
 
 mkdir -p "$OPENCODE_DIR"
 
