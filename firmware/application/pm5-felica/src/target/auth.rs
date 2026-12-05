@@ -350,4 +350,61 @@ mod tests {
         assert_eq!(&dec[8..16], &system.idi);
         assert_eq!(&dec[16..24], &system.pmi);
     }
+
+    fn make_secure_frame(cmd: u8, session: &SecureSession, tn: u16, inner: &[u8]) -> std::vec::Vec<u8> {
+        let mut plain = [0u8; 256];
+        plain[0..2].copy_from_slice(&tn.to_le_bytes());
+        plain[2..8].copy_from_slice(&session.tid);
+        plain[8..8+inner.len()].copy_from_slice(inner);
+        let mut padded_len = 8 + inner.len();
+        while padded_len % 8 != 0 { plain[padded_len] = 0; padded_len += 1; }
+        let mac = des_mac(cmd, &plain[..padded_len]);
+        plain[padded_len..padded_len+8].copy_from_slice(&mac);
+        let msg_len = padded_len + 8;
+        let mut enc = [0u8; 256];
+        des_cbc_encrypt(&session.key, &[0u8;8], &plain[..msg_len], &mut enc[..msg_len]).unwrap();
+        let mut frame = std::vec![0xB2, 0x4D, (2 + msg_len) as u8, cmd];
+        frame.extend_from_slice(&enc[..msg_len]);
+        let crc = crate::crc::crc16_xmodem(&frame[2..]);
+        frame.extend_from_slice(&crc.to_be_bytes());
+        frame
+    }
+
+    fn decrypt_response(cmd_resp: u8, session_key: &[u8;8], frame: &[u8], _len: usize) -> std::vec::Vec<u8> {
+        let frame_len = frame[TARGET_PREAMBLE+2] as usize;
+        let enc_len = frame_len - 3;
+        let enc = &frame[TARGET_PREAMBLE+4..TARGET_PREAMBLE+4+enc_len];
+        let mut dec = std::vec![0u8; enc.len()];
+        des_cbc_decrypt(session_key, &[0u8;8], enc, &mut dec).unwrap();
+        let mac_off = dec.len() - 8;
+        let mac = des_mac(cmd_resp, &dec[..mac_off]);
+        assert!(constant_time_eq(&mac, &dec[mac_off..]));
+        dec[..mac_off].to_vec()
+    }
+
+    #[test]
+    fn secure_read_rejects_bad_mac_or_stale_tn() {
+        let mut profile = make_profile();
+        let system = profile.systems[0].clone();
+        let mut extra = [0u8; 1+2+1+2+8];
+        extra[0]=1; extra[1]=0x00; extra[2]=0x00; extra[3]=1; extra[4]=0x0B; extra[5]=0x10;
+        extra[6..14].copy_from_slice(&[0x55u8;8]);
+        let req = target_request(CMD_AUTHENTICATION1, &target_data(&extra));
+        let random2=[0x66u8;8];
+        let (_r,_l,pending)=authentication1_response_for(&req,&profile,&system,random2).unwrap();
+        let challenge2b = DesAuthContext{alpha:pending.alpha,beta:pending.beta,l:pending.l}.encrypt_c2b(&random2);
+        let req2 = target_request(CMD_AUTHENTICATION2, &target_data(&challenge2b));
+        let (_r2,_l2,mut session)=authentication2_response_for(&req2,&profile,&system,&pending).unwrap();
+
+        let inner = [0x01u8, 0x80, 0x00];
+        // stale TN is rejected
+        let bad_tn = make_secure_frame(CMD_READ, &session, 1, &inner);
+        assert!(read_secure_response_for(&bad_tn,&profile,&mut session).is_none());
+
+        // bad MAC is rejected
+        let mut bad_mac = make_secure_frame(CMD_READ, &session, 2, &inner);
+        let last = bad_mac.len()-3;
+        bad_mac[last] ^= 0xFF;
+        assert!(read_secure_response_for(&bad_mac,&profile,&mut session).is_none());
+    }
 }
