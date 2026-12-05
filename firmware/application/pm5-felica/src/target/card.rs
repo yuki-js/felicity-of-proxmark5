@@ -527,4 +527,39 @@ mod tests {
         let block = profile.system(0x0123).unwrap().service(0x0009).unwrap().blocks[0];
         assert_eq!(block, core::array::from_fn::<u8, 16, _>(|i| i as u8));
     }
+
+    #[test]
+    fn request_service_v2_returns_key_versions() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let mut extra = [0u8; 1 + 2];
+        extra[0] = 1;
+        extra[1..3].copy_from_slice(&0x000Bu16.to_le_bytes());
+        let request = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&extra));
+        let (resp, len) = request_service_v2_response_for(&request, &profile, system).unwrap();
+        let body = resp_body(&resp, len, crate::command::RES_REQUEST_SERVICE_V2);
+        assert_eq!(body[9], STATUS_FLAG1_OK);
+        assert_eq!(body[10], STATUS_FLAG2_OK);
+        assert_eq!(body[12], 1); // node count
+        assert_eq!(&body[13..15], &0x0000u16.to_le_bytes());
+    }
+
+    #[test]
+    fn request_specification_version_reset_mode_and_system_status() {
+        let profile = CardProfile::target();
+        let req = target_request(crate::command::CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00,0x00]));
+        let (resp,len)=request_specification_version_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_REQUEST_SPECIFICATION_VERSION);
+        assert_eq!(&body[9..12], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00]);
+
+        let req = target_request(crate::command::CMD_RESET_MODE, &target_data(&[0x00,0x00]));
+        let (resp,len)=reset_mode_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_RESET_MODE);
+        assert_eq!(&body[9..11], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK]);
+
+        let req = target_request(crate::command::CMD_GET_SYSTEM_STATUS, &target_data(&[0x00,0x00]));
+        let (resp,len)=get_system_status_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_GET_SYSTEM_STATUS);
+        assert_eq!(&body[9..11], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK]);
+    }
 }
