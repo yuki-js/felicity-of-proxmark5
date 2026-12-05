@@ -12,10 +12,11 @@ use super::card::{
     search_service_code_response_for, write_without_encryption_response_for,
 };
 use super::read::read_response_for;
+use super::write::write_response_for;
 use crate::command::{
     CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_POLLING, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
     CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE,
-    CMD_WRITE_WITHOUT_ENCRYPTION,
+    CMD_WRITE, CMD_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::MAX_FRAME;
 use crate::profile::CardProfile;
@@ -162,6 +163,11 @@ impl TargetSession {
                     let reply = read_response_for(frame, &self.profile, system, secure)?;
                     (reply, false)
                 }
+                CMD_WRITE => {
+                    let secure = self.secure.as_mut()?;
+                    let reply = write_response_for(frame, &mut self.profile, system_code, secure)?;
+                    (reply, false)
+                }
                 _ => return None,
             };
             Some(TargetReply {
@@ -188,8 +194,8 @@ impl TargetSession {
 mod tests {
     use super::*;
     use crate::command::{
-        CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
-        RES_AUTHENTICATION2, RES_READ,
+        CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION, CMD_WRITE,
+        RES_AUTHENTICATION2, RES_READ, RES_WRITE,
     };
     use crate::profile::{AreaProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
     use crate::secure::des::{
@@ -339,5 +345,84 @@ mod tests {
         );
         assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 0x01);
         assert_eq!(rep.frame[TARGET_PREAMBLE + 13], 0xA6);
+    }
+
+    #[test]
+    fn auth_and_secure_write_then_read_back() {
+        let profile = keyed_profile();
+        let mut session = TargetSession::new(profile.clone());
+        let poll = crate::poll_frame(0x1234, 0);
+        session.handle(&poll).expect("poll");
+
+        let system = &profile.systems[0];
+        let (group, user) = generate_service_keys_des(
+            &system.key,
+            &[system.areas[0].key],
+            &[system.services[0].key],
+        );
+        let mut l = [0u8; 8];
+        for i in 0..8 { l[i] = group[i] ^ profile.idm[i]; }
+        let alpha = encrypt_des_block(&user, &l);
+        let beta = encrypt_des_block(&l, &alpha);
+        let r1 = hex!("1112131415161718");
+        let c1a = encrypt_3des_block(&r1, &alpha, &l);
+        let mut data = profile.idm.to_vec();
+        data.push(1); data.extend_from_slice(&0x0000u16.to_le_bytes());
+        data.push(1); data.extend_from_slice(&0x000Bu16.to_le_bytes());
+        data.extend_from_slice(&c1a);
+        let rep1 = session.handle(&target_request(CMD_AUTHENTICATION1, &data)).expect("auth1");
+        let resp = &rep1.frame[TARGET_PREAMBLE + 12..TARGET_PREAMBLE + 28];
+        let c1b: [u8; 8] = resp[0..8].try_into().unwrap();
+        let c2a: [u8; 8] = resp[8..16].try_into().unwrap();
+        assert_eq!(decrypt_3des_block(&c1b, &l, &beta), r1);
+        let r2 = decrypt_3des_block(&c2a, &l, &beta);
+        let c2b = encrypt_3des_block(&r2, &alpha, &l);
+        let mut data2 = profile.idm.to_vec(); data2.extend_from_slice(&c2b);
+        let rep2 = session.handle(&target_request(CMD_AUTHENTICATION2, &data2)).expect("auth2");
+        assert_eq!(rep2.frame[TARGET_PREAMBLE + 3], RES_AUTHENTICATION2);
+
+        let tid = &r1[2..8];
+        // secure write block 0
+        let tn: u16 = 2;
+        let mut plain = [0u8; 32]; // TN+TID+count+block_list(2)+data(16)=27 padded to 32
+        plain[0..2].copy_from_slice(&tn.to_le_bytes());
+        plain[2..8].copy_from_slice(tid);
+        plain[8] = 1;
+        plain[9] = 0x80;
+        plain[10] = 0x00;
+        plain[11..27].copy_from_slice(&hex!("a1a2a3a4a5a6a7a8a9aaabacadaeafb0"));
+        let mac = calculate_command_mac_des(CMD_WRITE, &plain).unwrap();
+        let mut with_mac = [0u8; 40];
+        with_mac[..32].copy_from_slice(&plain);
+        with_mac[32..].copy_from_slice(&mac);
+        let mut enc = [0u8; 40];
+        encrypt_des_cbc_zero_iv_into(&with_mac, &r2, &mut enc).unwrap();
+        let mut wd = profile.idm.to_vec(); wd.extend_from_slice(&enc);
+        let wrep = session.handle(&target_request(CMD_WRITE, &wd)).expect("write");
+        assert_eq!(wrep.frame[TARGET_PREAMBLE + 3], RES_WRITE);
+        let wlen = wrep.frame[TARGET_PREAMBLE + 2] as usize;
+        let wenc = &wrep.frame[TARGET_PREAMBLE + 4..TARGET_PREAMBLE + 2 + wlen];
+        let mut wdec = [0u8; 64];
+        decrypt_des_cbc_zero_iv_into(wenc, &r2, &mut wdec[..wenc.len()]).unwrap();
+        assert!(check_packet_mac_des(&wdec[..wenc.len()], RES_WRITE));
+        assert_eq!(wdec[8], 0x00);
+        assert_eq!(wdec[9], 0x00);
+
+        // secure read back
+        let tn2: u16 = 4;
+        let mut rplain = [0u8; 16];
+        rplain[0..2].copy_from_slice(&tn2.to_le_bytes());
+        rplain[2..8].copy_from_slice(tid);
+        rplain[8] = 1; rplain[9] = 0x80; rplain[10] = 0x00;
+        let rmac = calculate_command_mac_des(CMD_READ, &rplain).unwrap();
+        let mut rwm = [0u8; 24]; rwm[..16].copy_from_slice(&rplain); rwm[16..].copy_from_slice(&rmac);
+        let mut renc_req = [0u8; 24]; encrypt_des_cbc_zero_iv_into(&rwm, &r2, &mut renc_req).unwrap();
+        let mut rd = profile.idm.to_vec(); rd.extend_from_slice(&renc_req);
+        let rrep = session.handle(&target_request(CMD_READ, &rd)).expect("read");
+        let rlen = rrep.frame[TARGET_PREAMBLE + 2] as usize;
+        let renc = &rrep.frame[TARGET_PREAMBLE + 4..TARGET_PREAMBLE + 2 + rlen];
+        let mut rdec = [0u8; 64];
+        decrypt_des_cbc_zero_iv_into(renc, &r2, &mut rdec[..renc.len()]).unwrap();
+        assert_eq!(&rdec[11..27], &hex!("a1a2a3a4a5a6a7a8a9aaabacadaeafb0"));
     }
 }
