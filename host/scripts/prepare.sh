@@ -3,21 +3,12 @@
 # Use this only when dejima is not ready.
 set -euo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-REPO=${REPO:-$(cd -- "$SCRIPT_DIR/../.." && pwd)}
-OPENCODE_DIR=${OPENCODE_DIR:-/tmp/opencode}
-
-SSH_TARGET=${SSH_TARGET:-user@dejima.aok.svc.cluster.local}
-SSH_PORT=${SSH_PORT:-22}
-
+OPENCODE_DIR=/tmp/opencode
+SSH_TARGET=user@dejima.aok.svc.cluster.local
+SSH_PORT=22
 DEVPOD_KC="$OPENCODE_DIR/devpod-kubeconfig"
 ADMIN_KC="$OPENCODE_DIR/admin-kubeconfig"
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p "$SSH_PORT")
-
-if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]]; then
-  echo "SSH_PORT must be numeric" >&2
-  exit 1
-fi
 
 mkdir -p "$OPENCODE_DIR"
 
@@ -61,11 +52,8 @@ fi
 
 KUBECONFIG="$ADMIN_KC" kubectl -n aok get pods -l app=aok-dejima -o wide
 
-for i in $(seq 1 60); do
-  if ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1; then
-    echo "dejima SSH is ready"
-    exit 0
-  fi
+for _ in $(seq 1 60); do
+  ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1 && { echo "dejima SSH is ready"; exit 0; }
   sleep 1
 done
 
