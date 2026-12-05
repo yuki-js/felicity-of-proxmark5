@@ -562,4 +562,29 @@ mod tests {
         let body=resp_body(&resp,len,crate::command::RES_GET_SYSTEM_STATUS);
         assert_eq!(&body[9..11], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK]);
     }
+
+    #[test]
+    fn compat_commands_reject_bad_requests() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+
+        // Request Service v2: unknown node => FFFF, bad count/length => None
+        let mut extra = [0u8; 1 + 2];
+        extra[0] = 1;
+        extra[1..3].copy_from_slice(&0x1234u16.to_le_bytes());
+        let req = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&extra));
+        let (resp,len)=request_service_v2_response_for(&req,&profile,system).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_REQUEST_SERVICE_V2);
+        assert_eq!(&body[13..15], &0xFFFFu16.to_le_bytes());
+        let bad = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&[0x01])); // truncated
+        assert!(request_service_v2_response_for(&bad,&profile,system).is_none());
+
+        // bad reserved / bad idm
+        let bad = target_request(crate::command::CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x01,0x00]));
+        assert!(request_specification_version_response_for(&bad,&profile).is_none());
+        let bad = target_request(crate::command::CMD_RESET_MODE, &target_data(&[0x00,0x01]));
+        assert!(reset_mode_response_for(&bad,&profile).is_none());
+        let bad = target_request(crate::command::CMD_GET_SYSTEM_STATUS, &target_data(&[0x00,0x01]));
+        assert!(get_system_status_response_for(&bad,&profile).is_none());
+    }
 }
