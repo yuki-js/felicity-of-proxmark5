@@ -40,3 +40,7 @@ pub const RES_AUTHENTICATION2: u8 = 0x13;
 pub const CMD_READ: u8 = 0x14;
 /// Read response (DES secure messaging).
 pub const RES_READ: u8 = 0x15;
+/// Write command (DES secure messaging).
+pub const CMD_WRITE: u8 = 0x16;
+/// Write response (DES secure messaging).
+pub const RES_WRITE: u8 = 0x17;

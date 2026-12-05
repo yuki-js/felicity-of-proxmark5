@@ -69,6 +69,11 @@ impl SystemProfile {
     pub fn service(&self, code: u16) -> Option<&ServiceProfile> {
         self.services.iter().find(|service| service.code == code)
     }
+
+    /// Looks up a Service mutably by its full Service Code.
+    pub fn service_mut(&mut self, code: u16) -> Option<&mut ServiceProfile> {
+        self.services.iter_mut().find(|service| service.code == code)
+    }
 }
 
 /// Card profile stored in flash.
@@ -143,6 +148,11 @@ impl CardProfile {
     /// Looks up a System by its System Code.
     pub fn system(&self, code: u16) -> Option<&SystemProfile> {
         self.systems.iter().find(|system| system.code == code)
+    }
+
+    /// Looks up a System mutably by its System Code.
+    pub fn system_mut(&mut self, code: u16) -> Option<&mut SystemProfile> {
+        self.systems.iter_mut().find(|system| system.code == code)
     }
 
     /// Encodes the profile with `postcard`.

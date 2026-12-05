@@ -11,6 +11,7 @@ mod request_response;
 #[cfg(test)]
 mod request_service;
 mod session;
+mod write;
 
 pub use card::{
     read_without_encryption_response_for, request_response_response_for,
