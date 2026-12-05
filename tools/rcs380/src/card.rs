@@ -3,9 +3,9 @@
 use std::error::Error;
 
 use felica::felica_standard::{BlockListElement, FelicaStandard};
-use felica::{
-    FelicaDriver, ReaderPreference, SearchServiceCodeResult, ServiceCode, open_reader,
-};
+use felica::{FelicaDriver, SearchServiceCodeResult, ServiceCode};
+
+use crate::reader::open_device;
 
 /// Maximum blocks probed per service.
 const MAX_PROBE_BLOCKS: u16 = 16;
@@ -14,11 +14,11 @@ const MAX_PROBE_BLOCKS: u16 = 16;
 /// readable blocks. Encrypted or unreadable services are reported and
 /// skipped.
 pub(crate) fn dump() -> Result<(), Box<dyn Error>> {
-    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let mut device = open_device()?;
 
     let system_codes = {
         let (mut felica, polled) =
-            FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+            FelicaStandard::polling(&mut device, "212F", 0xFFFF, 0x00, 0x00)?;
         println!("idm={}", hex::encode(&polled.idm));
         println!("pmm={}", hex::encode(&polled.pmm));
         felica.request_system_code()?
@@ -27,7 +27,7 @@ pub(crate) fn dump() -> Result<(), Box<dyn Error>> {
     for system_code in system_codes {
         println!("system=0x{system_code:04X}");
         let (mut system, _) =
-            FelicaStandard::polling(reader.driver_mut(), "212F", system_code, 0x00, 0x00)?;
+            FelicaStandard::polling(&mut device, "212F", system_code, 0x00, 0x00)?;
 
         let mut index = 0u16;
         loop {
@@ -101,5 +101,3 @@ fn probe_blocks<D: FelicaDriver + ?Sized>(
     }
     println!("probe_count=0x{service:04X} {count}");
 }
-
-

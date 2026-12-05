@@ -4,19 +4,20 @@ use std::error::Error;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use felica::ServiceCode;
+use felica::DeviceInfo;
 use felica::felica_standard::{BlockListElement, FelicaStandard};
-use felica::{ReaderPreference, ServiceCode, open_reader};
 
 use crate::reader::open_device;
 
 /// Shows the attached reader.
 pub(crate) fn info() -> Result<(), Box<dyn Error>> {
-    let reader = open_reader(ReaderPreference::ForcePort100)?;
+    let device = open_device()?;
     println!(
         "reader: {} - {} ({})",
-        reader.vendor_name().unwrap_or("unknown"),
-        reader.product_name().unwrap_or("unknown"),
-        reader.chipset_name()
+        device.vendor_name().unwrap_or("unknown"),
+        device.product_name().unwrap_or("unknown"),
+        device.chipset_name()
     );
     Ok(())
 }
@@ -72,14 +73,14 @@ pub(crate) fn field(seconds: u64) -> Result<(), Box<dyn Error>> {
 
 /// Polls FeliCa cards for `seconds`.
 pub(crate) fn poll(seconds: u64) -> Result<(), Box<dyn Error>> {
-    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let mut device = open_device()?;
     let start = Instant::now();
     let mut ok = 0u32;
     let mut fail = 0u32;
 
     while start.elapsed() < Duration::from_secs(seconds) {
         match FelicaStandard::polling_multi(
-            reader.driver_mut(),
+            &mut device,
             &["212F", "424F"],
             0xFFFF,
             0x00,
@@ -106,9 +107,8 @@ pub(crate) fn poll(seconds: u64) -> Result<(), Box<dyn Error>> {
 
 /// Polls, then requests the profile key versions for services 000B and 0009.
 pub(crate) fn request_service() -> Result<(), Box<dyn Error>> {
-    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
-    let (mut felica, polled) =
-        FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+    let mut device = open_device()?;
+    let (mut felica, polled) = FelicaStandard::polling(&mut device, "212F", 0xFFFF, 0x00, 0x00)?;
     println!(
         "idm={} pmm={}",
         hex::encode(&polled.idm),
@@ -123,8 +123,8 @@ pub(crate) fn request_service() -> Result<(), Box<dyn Error>> {
 
 /// Polls, then reads block 0 of profile service 0009.
 pub(crate) fn read() -> Result<(), Box<dyn Error>> {
-    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
-    let (mut felica, _) = FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+    let mut device = open_device()?;
+    let (mut felica, _) = FelicaStandard::polling(&mut device, "212F", 0xFFFF, 0x00, 0x00)?;
 
     let blocks = felica.read_without_encryption(
         &[ServiceCode::new(0x0009)],
