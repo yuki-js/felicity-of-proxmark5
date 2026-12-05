@@ -68,14 +68,22 @@ fn generate(text: &str) -> String {
         writeln!(source, "            code: 0x{system_code:04X},").unwrap();
         source.push_str("            areas: heapless::Vec::new(),\n");
         source.push_str("            services: heapless::Vec::new(),\n");
+        source.push_str("            system_key: [0u8; 8],\n");
+        source.push_str("            idi: [0u8; 8],\n");
+        source.push_str("            pmi: [0u8; 8],\n");
         source.push_str("        };\n");
 
         for area in areas {
             let area_code = hex_u16(&area["code"]);
             let end = hex_u16(&area["end"]);
+            let key = area
+                .get("key")
+                .map(hex_bytes)
+                .unwrap_or_else(|| vec![0u8; 8]);
             writeln!(
                 source,
-                "        let _ = system.areas.push(pm5_felica::AreaProfile {{ code: 0x{area_code:04X}, end_service_code: 0x{end:04X} }});"
+                "        let _ = system.areas.push(pm5_felica::AreaProfile {{ code: 0x{area_code:04X}, end_service_code: 0x{end:04X}, key: hex!(\"{}\") }});",
+                hex_string(&key)
             )
             .unwrap();
         }
@@ -90,6 +98,10 @@ fn generate(text: &str) -> String {
                 .as_str()
                 .map(parse_hex_u16)
                 .unwrap_or(0xFFFF);
+            let key = service
+                .get("key")
+                .map(hex_bytes)
+                .unwrap_or_else(|| vec![0u8; 8]);
             let blocks = service["blocks"].as_array().expect("blocks array");
             assert!(
                 blocks.len() <= 16,
@@ -103,6 +115,7 @@ fn generate(text: &str) -> String {
             writeln!(source, "                attribute: 0x{attribute:02X},").unwrap();
             writeln!(source, "                key_version: 0x{key_version:04X},").unwrap();
             source.push_str("                blocks: heapless::Vec::new(),\n");
+            writeln!(source, "                key: hex!(\"{}\"),", hex_string(&key)).unwrap();
             source.push_str("            };\n");
 
             for block in blocks {

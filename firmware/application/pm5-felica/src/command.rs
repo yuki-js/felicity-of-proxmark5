@@ -28,3 +28,19 @@ pub const RES_SEARCH_SERVICE_CODE: u8 = 0x0B;
 pub const CMD_REQUEST_SYSTEM_CODE: u8 = 0x0C;
 /// Request System Code response.
 pub const RES_REQUEST_SYSTEM_CODE: u8 = 0x0D;
+/// Authentication1 command.
+pub const CMD_AUTHENTICATION1: u8 = 0x10;
+/// Authentication1 response.
+pub const RES_AUTHENTICATION1: u8 = 0x11;
+/// Authentication2 command.
+pub const CMD_AUTHENTICATION2: u8 = 0x12;
+/// Authentication2 response.
+pub const RES_AUTHENTICATION2: u8 = 0x13;
+/// Read command (encrypted).
+pub const CMD_READ: u8 = 0x14;
+/// Read response (encrypted).
+pub const RES_READ: u8 = 0x15;
+/// Write command (encrypted).
+pub const CMD_WRITE: u8 = 0x16;
+/// Write response (encrypted).
+pub const RES_WRITE: u8 = 0x17;

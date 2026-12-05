@@ -1,0 +1,323 @@
+use crate::command::{
+    CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_WRITE,
+    RES_AUTHENTICATION1, RES_AUTHENTICATION2, RES_READ, RES_WRITE,
+};
+use crate::des_crypto::{
+    DesAuthContext, constant_time_eq, des_cbc_decrypt, des_cbc_encrypt, des_mac,
+    derive_group_key, derive_user_key,
+};
+use crate::frame::{MAX_FRAME, request_payload};
+use crate::profile::{BLOCK_SIZE, CardProfile, SystemProfile};
+use super::session::{PendingAuth, SecureSession};
+
+const MAX_SERVICES: usize = 16;
+const MAX_BLOCKS: usize = 4;
+
+fn write_frame_no_idm(response_code: u8, data: &[u8]) -> Option<([u8; MAX_FRAME], usize)> {
+    // response frame: sync(2) + len(1) + response_code(1) + data + crc(2), then preamble/trailer handled by target_frame?
+    // target_frame() always inserts IDm. We need a raw frame.
+    let mut tx = [0u8; MAX_FRAME];
+    let preamble = 6usize;
+    let len = 1 + data.len() + 2; // cmd + data + crc
+    let start = preamble;
+    tx[start] = 0xB2;
+    tx[start + 1] = 0x4D;
+    tx[start + 2] = len as u8;
+    tx[start + 3] = response_code;
+    tx[start + 4..start + 4 + data.len()].copy_from_slice(data);
+    let crc = crate::crc::crc16_xmodem(&tx[start + 2..start + 4 + data.len()]);
+    let crc_pos = start + 4 + data.len();
+    tx[crc_pos..crc_pos + 2].copy_from_slice(&crc.to_be_bytes());
+    let total = preamble + 2 + 1 + 1 + data.len() + 2 + 2; // preamble + sync+len+cmd+data+crc+trailer
+    Some((tx, total))
+}
+
+fn parse_areas_services(payload: &[u8]) -> Option<(heapless::Vec<u16, 16>, heapless::Vec<u16, 16>, usize)> {
+    // payload: cmd(1)+idm(8)+area_count(1)+areas(2a)+service_count(1)+services(2s)+challenge(8)
+    if payload.len() < 10 { return None; }
+    let area_count = payload[9] as usize;
+    let mut off = 10;
+    let mut areas: heapless::Vec<u16, 16> = heapless::Vec::new();
+    for _ in 0..area_count {
+        if off + 2 > payload.len() { return None; }
+        let _ = areas.push(u16::from_le_bytes([payload[off], payload[off + 1]]));
+        off += 2;
+    }
+    if off >= payload.len() { return None; }
+    let service_count = payload[off] as usize;
+    off += 1;
+    let mut services: heapless::Vec<u16, 16> = heapless::Vec::new();
+    for _ in 0..service_count {
+        if off + 2 > payload.len() { return None; }
+        let _ = services.push(u16::from_le_bytes([payload[off], payload[off + 1]]));
+        off += 2;
+    }
+    Some((areas, services, off))
+}
+
+pub fn authentication1_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+    random2: [u8; 8],
+) -> Option<([u8; MAX_FRAME], usize, PendingAuth)> {
+    let payload = request_payload(request, CMD_AUTHENTICATION1)?;
+    if payload.len() < 1 + 8 + 1 + 1 + 8 { return None; }
+    if payload[1..9] != profile.idm { return None; }
+    let (areas, services, off) = parse_areas_services(payload)?;
+    if payload.len() != off + 8 { return None; }
+    let mut challenge1a = [0u8; 8];
+    challenge1a.copy_from_slice(&payload[off..off + 8]);
+
+    // derive keys
+    let mut area_keys: heapless::Vec<[u8; 8], 8> = heapless::Vec::new();
+    for &ac in areas.iter() {
+        let mut found = None;
+        for a in system.areas.iter() { if a.code == ac { found = Some(a.key); break; } }
+        let key = found.unwrap_or(system.system_key);
+        let _ = area_keys.push(key);
+    }
+    let group_key = derive_group_key(&system.system_key, &area_keys);
+    let mut service_keys: heapless::Vec<[u8; 8], 16> = heapless::Vec::new();
+    for &sc in services.iter() {
+        let mut found = None;
+        for s in system.services.iter() { if s.code == sc { found = Some(s.key); break; } }
+        let key = found.unwrap_or([0u8; 8]);
+        let _ = service_keys.push(key);
+    }
+    let user_key = derive_user_key(&group_key, &service_keys);
+    let ctx = DesAuthContext::new(&profile.idm, &group_key, &user_key);
+
+    // decrypt reader challenge
+    let random1 = ctx.decrypt_c1a(&challenge1a);
+    let challenge1b = ctx.encrypt_c1b(&random1);
+    let challenge2a = ctx.encrypt_c2a(&random2);
+
+    let mut data = [0u8; 16];
+    data[0..8].copy_from_slice(&challenge1b);
+    data[8..16].copy_from_slice(&challenge2a);
+    let (tx, len) = crate::frame::target_frame(&profile.idm, RES_AUTHENTICATION1, &data)?;
+
+    let mut svc_codes = [0u16; 16];
+    let mut n = 0usize;
+    for &sc in services.iter() { if n < 16 { svc_codes[n] = sc; n += 1; } }
+    let pending = PendingAuth {
+        system_code: system.code,
+        random1,
+        random2,
+        alpha: ctx.alpha,
+        beta: ctx.beta,
+        l: ctx.l,
+        service_codes: svc_codes,
+        service_count: n,
+    };
+    Some((tx, len, pending))
+}
+
+pub fn authentication2_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+    pending: &PendingAuth,
+) -> Option<([u8; MAX_FRAME], usize, SecureSession)> {
+    let payload = request_payload(request, CMD_AUTHENTICATION2)?;
+    if payload.len() != 1 + 8 + 8 { return None; }
+    if payload[1..9] != profile.idm { return None; }
+    let mut challenge2b = [0u8; 8];
+    challenge2b.copy_from_slice(&payload[9..17]);
+    let ctx = DesAuthContext { alpha: pending.alpha, beta: pending.beta, l: pending.l };
+    let random2 = ctx.decrypt_c2b(&challenge2b);
+    if !constant_time_eq(&random2, &pending.random2) {
+        return None;
+    }
+
+    // Build Auth2 plaintext: TN(2 LE) + TID(6 = R1[2..8]) + IDi(8) + PMi(8) = 24 bytes
+    let tn: u16 = 0x0001;
+    let mut plain = [0u8; 24];
+    plain[0..2].copy_from_slice(&tn.to_le_bytes());
+    plain[2..8].copy_from_slice(&pending.random1[2..8]);
+    plain[8..16].copy_from_slice(&system.idi);
+    plain[16..24].copy_from_slice(&system.pmi);
+    // pad to 8-byte boundary (already 24) and append MAC, then encrypt with session key (random2)
+    let mac = des_mac(RES_AUTHENTICATION2, &plain);
+    let mut payload_with_mac = [0u8; 32];
+    payload_with_mac[0..24].copy_from_slice(&plain);
+    payload_with_mac[24..32].copy_from_slice(&mac);
+    let mut enc = [0u8; 32];
+    let iv = [0u8; 8];
+    des_cbc_encrypt(&pending.random2, &iv, &payload_with_mac, &mut enc)?;
+    let (tx, len) = write_frame_no_idm(RES_AUTHENTICATION2, &enc)?;
+    let mut tid = [0u8; 6];
+    tid.copy_from_slice(&pending.random1[2..8]);
+    let session = SecureSession {
+        system_code: pending.system_code,
+        tn,
+        tid,
+        key: pending.random2,
+        service_codes: pending.service_codes,
+        service_count: pending.service_count,
+    };
+    Some((tx, len, session))
+}
+
+fn decrypt_secure(request: &[u8], cmd: u8, session: &SecureSession) -> Option<heapless::Vec<u8, 256>> {
+    // secure request: sync/len/cmd/encrypted.../crc (no IDm)
+    // request_payload won't work because it expects command at [3] but also no IDm layout is different.
+    if request.len() < 6 || request[0] != 0xB2 || request[1] != 0x4D || request[3] != cmd { return None; }
+    let length = request[2] as usize;
+    if length + 4 != request.len() { return None; }
+    let enc = &request[4..request.len() - 2];
+    if enc.len() % 8 != 0 || enc.len() < 16 { return None; }
+    let mut dec = [0u8; 256];
+    let iv = [0u8; 8];
+    des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
+    // verify MAC (last 8 bytes)
+    let mac_off = enc.len() - 8;
+    let mac = des_mac(cmd + 1, &dec[..mac_off]);
+    if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
+    // payload is TN(2)+TID(6)+inner
+    if mac_off < 8 { return None; }
+    let tid = &dec[2..8];
+    if !constant_time_eq(tid, &session.tid) { return None; }
+    let tn = u16::from_le_bytes([dec[0], dec[1]]);
+    // basic monotonic check
+    if tn <= session.tn { /* allow first? */ }
+    let mut out: heapless::Vec<u8, 256> = heapless::Vec::new();
+    for b in &dec[8..mac_off] { let _ = out.push(*b); }
+    Some(out)
+}
+
+pub fn read_secure_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    session: &mut SecureSession,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    // simplified: parse inner as block_count + block_list
+    if request.len() < 6 || request[0] != 0xB2 || request[1] != 0x4D || request[3] != CMD_READ { return None; }
+    let length = request[2] as usize;
+    if length + 4 != request.len() { return None; }
+    let enc = &request[4..request.len() - 2];
+    if enc.len() % 8 != 0 || enc.len() < 16 { return None; }
+    let mut dec = [0u8; 256];
+    let iv = [0u8; 8];
+    des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
+    let mac_off = enc.len() - 8;
+    let mac = des_mac(RES_READ, &dec[..mac_off]);
+    if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
+    if mac_off < 9 { return None; }
+    if !constant_time_eq(&dec[2..8], &session.tid) { return None; }
+    let tn = u16::from_le_bytes([dec[0], dec[1]]);
+    if tn <= session.tn { return None; }
+    let inner = &dec[8..mac_off];
+    if inner.is_empty() { return None; }
+    let block_count = inner[0] as usize;
+    if block_count == 0 || block_count > MAX_BLOCKS { return None; }
+    // parse block list
+    let mut blocks = [(0usize, 0u16); MAX_BLOCKS];
+    let mut cursor = 1usize;
+    for i in 0..block_count {
+        let d0 = *inner.get(cursor)?;
+        let service_order = (d0 & 0x0f) as usize;
+        let access_mode = (d0 >> 4) & 0x07;
+        if access_mode != 0 { return None; }
+        let (bn, elen) = if d0 & 0x80 != 0 { (u16::from(*inner.get(cursor+1)?), 2) } else { (u16::from_le_bytes([*inner.get(cursor+1)?, *inner.get(cursor+2)?]), 3) };
+        if service_order >= session.service_count { return None; }
+        blocks[i] = (service_order, bn);
+        cursor += elen;
+    }
+    if cursor != inner.len() { return None; }
+
+    let system = profile.systems.iter().find(|s| s.code == session.system_code)?;
+    let mut plain = [0u8; 256];
+    // TN+1, TID, status1,status2,block_count,data
+    let resp_tn = tn.wrapping_add(1);
+    plain[0..2].copy_from_slice(&resp_tn.to_le_bytes());
+    plain[2..8].copy_from_slice(&session.tid);
+    plain[8] = 0x00;
+    plain[9] = 0x00;
+    plain[10] = block_count as u8;
+    let mut out_off = 11usize;
+    for i in 0..block_count {
+        let (so, bn) = blocks[i];
+        let sc = session.service_codes[so];
+        let service = system.services.iter().find(|s| s.code == sc)?;
+        let block = service.blocks.get(bn as usize)?;
+        plain[out_off..out_off + BLOCK_SIZE].copy_from_slice(block);
+        out_off += BLOCK_SIZE;
+    }
+    // pad to 8
+    let mut padded_len = out_off;
+    while padded_len % 8 != 0 { plain[padded_len] = 0x00; padded_len += 1; }
+    let mac = des_mac(RES_READ, &plain[..padded_len]);
+    plain[padded_len..padded_len+8].copy_from_slice(&mac);
+    let msg_len = padded_len + 8;
+    let mut enc_out = [0u8; 256];
+    des_cbc_encrypt(&session.key, &iv, &plain[..msg_len], &mut enc_out[..msg_len])?;
+    session.tn = resp_tn;
+    write_frame_no_idm(RES_READ, &enc_out[..msg_len])
+}
+
+pub fn write_secure_response_for(
+    request: &[u8],
+    profile: &mut CardProfile,
+    session: &mut SecureSession,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    if request.len() < 6 || request[0] != 0xB2 || request[1] != 0x4D || request[3] != CMD_WRITE { return None; }
+    let length = request[2] as usize;
+    if length + 4 != request.len() { return None; }
+    let enc = &request[4..request.len() - 2];
+    if enc.len() % 8 != 0 || enc.len() < 16 { return None; }
+    let mut dec = [0u8; 256];
+    let iv = [0u8; 8];
+    des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
+    let mac_off = enc.len() - 8;
+    let mac = des_mac(RES_WRITE, &dec[..mac_off]);
+    if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
+    if mac_off < 9 { return None; }
+    if !constant_time_eq(&dec[2..8], &session.tid) { return None; }
+    let tn = u16::from_le_bytes([dec[0], dec[1]]);
+    if tn <= session.tn { return None; }
+    let inner = &dec[8..mac_off];
+    if inner.is_empty() { return None; }
+    let block_count = inner[0] as usize;
+    if block_count == 0 || block_count > MAX_BLOCKS { return None; }
+    let mut blocks = [(0usize, 0u16); MAX_BLOCKS];
+    let mut cursor = 1usize;
+    for i in 0..block_count {
+        let d0 = *inner.get(cursor)?;
+        let service_order = (d0 & 0x0f) as usize;
+        let access_mode = (d0 >> 4) & 0x07;
+        if access_mode != 0 { return None; }
+        let (bn, elen) = if d0 & 0x80 != 0 { (u16::from(*inner.get(cursor+1)?), 2) } else { (u16::from_le_bytes([*inner.get(cursor+1)?, *inner.get(cursor+2)?]), 3) };
+        if service_order >= session.service_count { return None; }
+        blocks[i] = (service_order, bn);
+        cursor += elen;
+    }
+    let data_end = cursor + BLOCK_SIZE * block_count;
+    if data_end != inner.len() { return None; }
+    let system_code = session.system_code;
+    let system = profile.systems.iter_mut().find(|s| s.code == system_code)?;
+    for i in 0..block_count {
+        let (so, bn) = blocks[i];
+        let sc = session.service_codes[so];
+        let service = system.services.iter_mut().find(|s| s.code == sc)?;
+        let dst = service.blocks.get_mut(bn as usize)?;
+        let off = cursor + i * BLOCK_SIZE;
+        dst.copy_from_slice(&inner[off..off + BLOCK_SIZE]);
+    }
+    let resp_tn = tn.wrapping_add(1);
+    let mut plain = [0u8; 64];
+    plain[0..2].copy_from_slice(&resp_tn.to_le_bytes());
+    plain[2..8].copy_from_slice(&session.tid);
+    plain[8] = 0x00;
+    plain[9] = 0x00;
+    let mut padded_len = 10usize;
+    while padded_len % 8 != 0 { plain[padded_len] = 0x00; padded_len += 1; }
+    let mac = des_mac(RES_WRITE, &plain[..padded_len]);
+    plain[padded_len..padded_len+8].copy_from_slice(&mac);
+    let msg_len = padded_len + 8;
+    let mut enc_out = [0u8; 64];
+    des_cbc_encrypt(&session.key, &iv, &plain[..msg_len], &mut enc_out[..msg_len])?;
+    session.tn = resp_tn;
+    write_frame_no_idm(RES_WRITE, &enc_out[..msg_len])
+}

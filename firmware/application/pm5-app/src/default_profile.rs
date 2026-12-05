@@ -17,10 +17,14 @@ pub(crate) fn test_profile() -> CardProfile {
         code: 0x0123,
         areas: Vec::new(),
         services: Vec::new(),
+        system_key: [0; 8],
+        idi: [0; 8],
+        pmi: [0; 8],
     };
     let _ = system.areas.push(AreaProfile {
         code: 0x0000,
         end_service_code: 0xFFFE,
+        key: [0; 8],
     });
 
     let mut read_only = ServiceProfile {
@@ -28,6 +32,7 @@ pub(crate) fn test_profile() -> CardProfile {
         attribute: 0x0B,
         key_version: 0x0000,
         blocks: Vec::new(),
+        key: [0; 8],
     };
     for block in [
         hex!("00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f"),
@@ -42,6 +47,7 @@ pub(crate) fn test_profile() -> CardProfile {
         attribute: 0x09,
         key_version: 0x0000,
         blocks: Vec::new(),
+        key: [0; 8],
     };
     for block in [
         hex!("a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 aa ab ac ad ae af"),

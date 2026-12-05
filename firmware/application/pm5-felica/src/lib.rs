@@ -16,6 +16,7 @@
 
 mod command;
 mod crc;
+mod des_crypto;
 mod frame;
 mod parser;
 mod poll;
