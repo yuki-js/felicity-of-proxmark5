@@ -52,7 +52,7 @@ fi
 
 KUBECONFIG="$ADMIN_KC" kubectl -n aok get pods -l app=aok-dejima -o wide
 
-for _ in $(seq 1 15); do
+for _ in $(seq 1 5); do
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1 && { echo "dejima SSH is ready"; exit 0; }
   sleep 1
 done

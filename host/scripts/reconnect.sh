@@ -7,7 +7,7 @@ SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p "$SSH_PORT")
 
-for _ in $(seq 1 15); do
+for _ in $(seq 1 5); do
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1 && break
   sleep 1
 done
