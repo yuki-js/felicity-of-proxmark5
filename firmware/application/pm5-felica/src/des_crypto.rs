@@ -184,3 +184,45 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     }
     diff == 0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn des_known_vector() {
+        let key = [0x13,0x34,0x57,0x79,0x9B,0xBC,0xDF,0xF1];
+        let plain = [0x01,0x23,0x45,0x67,0x89,0xAB,0xCD,0xEF];
+        let cipher = [0x85,0xE8,0x13,0x54,0x0F,0x0A,0xB4,0x05];
+        assert_eq!(des_encrypt_block(&key, &plain), cipher);
+        assert_eq!(des_decrypt_block(&key, &cipher), plain);
+    }
+
+    #[test]
+    fn tdes2_known_vector() {
+        // NIST SP 800-20 example style (two-key 3DES, EDE)
+        let k1 = [0x01,0x23,0x45,0x67,0x89,0xAB,0xCD,0xEF];
+        let k2 = [0x23,0x45,0x67,0x89,0xAB,0xCD,0xEF,0x01];
+        let plain = [0x41,0x15,0x4D,0x4F,0x20,0x45,0x4D,0x59];
+        let enc = tdes2_encrypt_block(&k1, &k2, &plain);
+        assert_eq!(tdes2_decrypt_block(&k1, &k2, &enc), plain);
+    }
+
+    #[test]
+    fn auth_context_round_trip() {
+        let idm = [0x01,0x23,0x45,0x67,0x89,0xAB,0xCD,0xEF];
+        let group_key = [0x11u8; 8];
+        let user_key = [0x22u8; 8];
+        let ctx = DesAuthContext::new(&idm, &group_key, &user_key);
+        let r1 = [0x33u8; 8];
+        let r2 = [0x44u8; 8];
+        let c1a = ctx.encrypt_c1a(&r1);
+        assert_eq!(ctx.decrypt_c1a(&c1a), r1);
+        let c1b = ctx.encrypt_c1b(&r1);
+        assert_eq!(ctx.decrypt_c1b(&c1b), r1);
+        let c2a = ctx.encrypt_c2a(&r2);
+        assert_eq!(ctx.decrypt_c2a(&c2a), r2);
+        let c2b = ctx.encrypt_c2b(&r2);
+        assert_eq!(ctx.decrypt_c2b(&c2b), r2);
+    }
+}

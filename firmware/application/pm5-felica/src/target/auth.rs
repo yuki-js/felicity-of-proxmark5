@@ -321,3 +321,60 @@ pub fn write_secure_response_for(
     session.tn = resp_tn;
     write_frame_no_idm(RES_WRITE, &enc_out[..msg_len])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::{TARGET_PREAMBLE, TARGET_TRAILER, request_payload};
+    use crate::profile::{AreaProfile, CardProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
+    use heapless::Vec;
+    use crate::test_support::{target_data, target_request};
+
+    fn make_profile() -> CardProfile {
+        let mut system = SystemProfile { code: 0x8918, areas: Vec::new(), services: Vec::new(), system_key: [0x10;8], idi: [0xA1;8], pmi: [0xB2;8] };
+        system.areas.push(AreaProfile { code: 0x0000, end_service_code: 0xFFFF, key: [0x20;8] }).unwrap();
+        let mut svc = ServiceProfile { code: 0x100B, attribute: 0x0B, key_version: 0x0001, blocks: Vec::new(), key: [0x30;8] };
+        svc.blocks.push([0x11;16]).unwrap();
+        system.services.push(svc).unwrap();
+        let mut systems = Vec::new();
+        systems.push(system).unwrap();
+        CardProfile { version: PROFILE_VERSION, idm: crate::target::TARGET_IDM, pmm: crate::target::TARGET_PMM, slot_offset:0, pwm:0, systems }
+    }
+
+    #[test]
+    fn auth1_auth2_round_trip_and_secure_read() {
+        let profile = make_profile();
+        let system = profile.systems[0].clone();
+        // build auth1 request: idm + area_count(1) + area(0000) + service_count(1) + service(100B) + challenge1A(8)
+        let mut extra = [0u8; 1+2+1+2+8];
+        extra[0]=1; extra[1]=0x00; extra[2]=0x00; // area 0000
+        extra[3]=1; extra[4]=0x0B; extra[5]=0x10; // service 100B LE
+        let challenge1a = [0x55u8;8];
+        extra[6..14].copy_from_slice(&challenge1a);
+        let req = target_request(CMD_AUTHENTICATION1, &target_data(&extra));
+        let random2 = [0x66u8;8];
+        let (resp, len, pending) = authentication1_response_for(&req, &profile, &system, random2).unwrap();
+        let body = request_payload(&resp[TARGET_PREAMBLE..len-TARGET_TRAILER], RES_AUTHENTICATION1).unwrap();
+        // verify challenge1B decrypts to random1 and challenge2A decrypts to random2
+        let mut c1b=[0u8;8]; c1b.copy_from_slice(&body[9..17]);
+        let mut c2a=[0u8;8]; c2a.copy_from_slice(&body[17..25]);
+        let ctx = DesAuthContext { alpha: pending.alpha, beta: pending.beta, l: pending.l };
+        assert_eq!(ctx.decrypt_c1b(&c1b), pending.random1);
+        assert_eq!(ctx.decrypt_c2a(&c2a), random2);
+
+        // auth2
+        let challenge2b = ctx.encrypt_c2b(&random2);
+        let req2 = target_request(CMD_AUTHENTICATION2, &target_data(&challenge2b));
+        let (resp2, len2, session) = authentication2_response_for(&req2, &profile, &system, &pending).unwrap();
+        // response is no-IDm encrypted frame
+        assert_eq!(resp2[TARGET_PREAMBLE+3], RES_AUTHENTICATION2);
+        let frame_len = resp2[TARGET_PREAMBLE+2] as usize;
+        let enc_len = frame_len - 3; // cmd + data + crc => data = frame_len-3
+        let enc = &resp2[TARGET_PREAMBLE+4..TARGET_PREAMBLE+4+enc_len];
+        let mut dec=[0u8;32];
+        des_cbc_decrypt(&session.key, &[0u8;8], enc, &mut dec[..enc.len()]).unwrap();
+        assert_eq!(&dec[2..8], &pending.random1[2..8]); // TID
+        assert_eq!(&dec[8..16], &system.idi);
+        assert_eq!(&dec[16..24], &system.pmi);
+    }
+}
