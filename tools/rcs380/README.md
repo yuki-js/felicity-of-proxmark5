@@ -186,43 +186,32 @@ Read Without Encryption:  code=0x07 idm=0123456789abcdef status=00/00 blocks=1 d
 
 ## RC-S380 on dejima
 
-The reader is a USB device. When it is attached to the dejima pod, copy the
-binary with `scp` and start it over `ssh` as described in
-`docs/for-ai-agents/dejima-access.md`. Give the process access to
-`/dev/bus/usb`. Do not use `kubectl exec` or `kubectl cp` for the RC-S380.
-
-Exact deployment and selftest commands:
-
-```bash
-cd tools/rcs380
-cargo build --release
-cp target/release/rcs380 /tmp/opencode/rcs380
-scp -P 22 /tmp/opencode/rcs380 \
-  user@dejima.aok.svc.cluster.local:/tmp/rcs380
-```
+The reader is a USB device. When it is attached to the dejima pod, use
+`host/scripts/prepare.sh` to build and copy `rcs380`, then use
+`host/scripts/dssh.sh` for the commands that
+`docs/for-ai-agents/dejima-access.md` allows. Do not call `ssh`, `scp`,
+`kubectl exec`, or `kubectl cp` directly.
 
 Terminal 1 on devpod keeps the PM5 target mode running while terminal 2 runs
-the selftest over SSH:
+the selftest:
 
 ```bash
 # Terminal 1, devpod
-pm5ctl -port tcp://127.0.0.1:4000 felica-emulate 5
+/tmp/opencode/pm5ctl -port tcp://127.0.0.1:4000 felica-emulate 5
 ```
 
 ```bash
 # Terminal 2, devpod
-ssh -p 22 user@dejima.aok.svc.cluster.local \
-  'chmod +x /tmp/rcs380; /tmp/rcs380 selftest'
+./host/scripts/dssh.sh '/tmp/rcs380 selftest'
 ```
 
-For a poll-only PM5 (`felica-poll`), run `poll-target` in the background and
-read its log. `emulate` is for a reader that sends command sequences after
+For a poll-only PM5 (`felica-poll`), start `poll-target` and read its log
+through `dssh.sh`. `emulate` is for a reader that sends command sequences after
 Polling.
 
 ```bash
-ssh -p 22 user@dejima.aok.svc.cluster.local \
-  'chmod +x /tmp/rcs380; nohup /tmp/rcs380 poll-target >/tmp/rcs380.log 2>&1 < /dev/null &'
-pm5ctl -port tcp://127.0.0.1:4000 felica-poll
-ssh -p 22 user@dejima.aok.svc.cluster.local 'tail -20 /tmp/rcs380.log'
-ssh -p 22 user@dejima.aok.svc.cluster.local 'pkill -f /tmp/rcs380'
+./host/scripts/dssh.sh 'chmod +x /tmp/rcs380; nohup /tmp/rcs380 poll-target >/tmp/rcs380.log 2>&1 < /dev/null &'
+/tmp/opencode/pm5ctl -port tcp://127.0.0.1:4000 felica-poll
+./host/scripts/dssh.sh 'tail -20 /tmp/rcs380.log'
+./host/scripts/dssh.sh 'pkill -f /tmp/rcs380'
 ```
