@@ -9,18 +9,35 @@ back to `kubectl exec`.
 
 ## 1. Prepare dejima
 
-Run:
+Run only when dejima is not ready:
 
 ```bash
 ./host/scripts/prepare.sh
 ```
 
 `prepare.sh` creates temporary kubeconfigs, starts a dejima Job only when no
-dejima pod is running, builds the host tools on devpod, copies `pm5proxy` and
-`rcs380` to dejima through the script's internal `scp`, starts `pm5proxy`
-through the script's internal SSH, opens the local SSH forward, and deletes the
-temporary kubeconfigs after `pm5ctl` reaches the proxy. Do not reimplement
-these steps by hand.
+dejima pod is running, waits for SSH, then deletes the temporary kubeconfigs.
+Do not reimplement these steps by hand.
+
+If the host tools are missing or need updating, run:
+
+```bash
+./host/scripts/deploy-tools.sh
+```
+
+`deploy-tools.sh` builds the tools on devpod and copies `rcs380` and
+`pm5proxy` to dejima through the script's internal `scp`.
+
+After PM5 re-enumeration (bootrom reboot, flash reset, power cycle), do not
+run `prepare.sh`. Run:
+
+```bash
+./host/scripts/reconnect.sh app
+```
+
+`reconnect.sh` fixes `/dev/ttyACM0` permission, restarts `pm5proxy`, and
+restores the local tunnel. Use `./host/scripts/reconnect.sh tcp` while the PM5
+is in bootrom and the app protocol is not expected to answer yet.
 
 ## 2. SSH commands
 
@@ -62,11 +79,11 @@ If `lsusb` shows the PM5 and `/dev/ttyACM0` exists, but `pm5proxy` logs
 node. The usual cause is that `/dev/ttyACM0` is `root:dialout` with mode
 `0660` and the SSH user `user` is not in `dialout`.
 
-`prepare.sh` already applies `sudo -n chmod 666 /dev/ttyACM0` before starting
-the proxy. Retry `prepare.sh` first:
+`prepare.sh` and `reconnect.sh` apply `sudo -n chmod 666 /dev/ttyACM0` before
+starting the proxy. After PM5 re-enumeration, run:
 
 ```bash
-./host/scripts/prepare.sh
+./host/scripts/reconnect.sh app
 ```
 
 If you need to confirm the state before retrying, use `dssh.sh` for the
@@ -77,7 +94,7 @@ read-only check:
 ```
 
 The node returns to `root:dialout 0660` when the PM5 re-enumerates, so repeat
-the fix after a reset by running `prepare.sh` again.
+the fix after a reset by running `reconnect.sh`.
 
 ### RC-S380 `/dev/bus/usb/<bus>/<dev>`
 
@@ -176,9 +193,10 @@ Then run:
 ./host/scripts/flash.sh firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
 ```
 
-`flash.sh` uses `prepare.sh`, reboots into the bootrom, runs `pm5flash` on
-devpod through the proxy, restarts the proxy after re-enumeration, and
-verifies the application. Do not flash by hand.
+`flash.sh` uses `prepare.sh` for the initial bring-up, then uses
+`reconnect.sh` after bootrom re-enumeration and after the flash reset. It runs
+`pm5flash` on devpod through the proxy and verifies the application. Do not
+flash by hand.
 
 `pm5flash` writes from `0x08004000` and resets the device at the end. Never
 write below `0x08004000`; that range is the bootrom.
