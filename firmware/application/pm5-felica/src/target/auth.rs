@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn secure_read_rejects_bad_mac_or_stale_tn() {
-        let mut profile = make_profile();
+        let profile = make_profile();
         let system = profile.systems[0].clone();
         let mut extra = [0u8; 1+2+1+2+8];
         extra[0]=1; extra[1]=0x00; extra[2]=0x00; extra[3]=1; extra[4]=0x0B; extra[5]=0x10;
