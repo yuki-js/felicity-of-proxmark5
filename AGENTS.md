@@ -39,6 +39,7 @@
 - If the SSH user cannot open the RC-S380 USB node, stop and report.
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
+  SSH が通らないことだけで pod が存在しないと判断しない。pod の有無を先に確認する。
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
 - If the SSH user cannot open the PM5 `/dev/ttyACM0` or an RC-S380
   `/dev/bus/usb/<bus>/<dev>` node because of permissions, run

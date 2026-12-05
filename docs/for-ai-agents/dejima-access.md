@@ -19,6 +19,8 @@ Run only when dejima is not ready:
 dejima pod is running, waits for SSH, then deletes the temporary kubeconfigs.
 Do not reimplement these steps by hand.
 
+SSH が通らないことは、pod が存在しないことを意味しない。トンネル切れ、sshd 側の問題、経路の問題でも SSH は通らない。SSH が通らないときは、先に pod が Running で存在するかを確認してから原因を切り分ける。
+
 If the host tools are missing or need updating, run:
 
 ```bash
