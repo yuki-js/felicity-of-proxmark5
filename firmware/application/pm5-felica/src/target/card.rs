@@ -391,6 +391,79 @@ fn write_error(idm: &[u8; 8], status_flag1: u8, status_flag2: u8) -> Option<([u8
     target_frame(idm, RES_WRITE_WITHOUT_ENCRYPTION, &[status_flag1, status_flag2])
 }
 
+/// Builds the response to a Request Service v2 command.
+pub fn request_service_v2_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_REQUEST_SERVICE_V2, RES_REQUEST_SERVICE_V2};
+    let payload = request_payload(request, CMD_REQUEST_SERVICE_V2)?;
+    if payload.len() < 10 || payload[1..9] != profile.idm { return None; }
+    let node_count = payload[9] as usize;
+    if node_count == 0 || node_count > 32 || payload.len() != 10 + 2 * node_count { return None; }
+    // status1,status2,crypto_id,node_count + 2n key versions (DES-only)
+    let mut data = [0u8; 4 + 2 * 32];
+    data[0] = STATUS_FLAG1_OK;
+    data[1] = STATUS_FLAG2_OK;
+    data[2] = 0x00; // crypto_id: DES/key-version list
+    data[3] = node_count as u8;
+    for (index, node) in payload[10..].as_chunks::<2>().0.iter().enumerate() {
+        let node_code = u16::from_le_bytes(*node);
+        let key_version = if let Some(service) = system.service(node_code) {
+            service.key_version
+        } else if node_code == 0xFFFF || node_code == system.code || system.areas.iter().any(|a| a.code == node_code) {
+            0x0001
+        } else {
+            0xFFFF
+        };
+        data[4 + 2 * index..6 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
+    }
+    target_frame(&profile.idm, RES_REQUEST_SERVICE_V2, &data[..4 + 2 * node_count])
+}
+
+/// Builds the response to a Request Specification Version command.
+pub fn request_specification_version_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_REQUEST_SPECIFICATION_VERSION, RES_REQUEST_SPECIFICATION_VERSION};
+    let payload = request_payload(request, CMD_REQUEST_SPECIFICATION_VERSION)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    // reserved must be 0000
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    // status1,status2,format_version,basic_version(2 LE),option_count,option_versions...
+    let data = [STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00, 0x00, 0x00, 0x00];
+    target_frame(&profile.idm, RES_REQUEST_SPECIFICATION_VERSION, &data)
+}
+
+/// Builds the response to a Reset Mode command.
+pub fn reset_mode_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_RESET_MODE, RES_RESET_MODE};
+    let payload = request_payload(request, CMD_RESET_MODE)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    target_frame(&profile.idm, RES_RESET_MODE, &[STATUS_FLAG1_OK, STATUS_FLAG2_OK])
+}
+
+/// Builds the response to a Get System Status command.
+pub fn get_system_status_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_GET_SYSTEM_STATUS, RES_GET_SYSTEM_STATUS};
+    let payload = request_payload(request, CMD_GET_SYSTEM_STATUS)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    // status1,status2,flag,data_len
+    let data = [STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00, 0x00];
+    target_frame(&profile.idm, RES_GET_SYSTEM_STATUS, &data)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

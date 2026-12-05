@@ -44,3 +44,19 @@ pub const RES_READ: u8 = 0x15;
 pub const CMD_WRITE: u8 = 0x16;
 /// Write response (encrypted).
 pub const RES_WRITE: u8 = 0x17;
+/// Request Service v2 command.
+pub const CMD_REQUEST_SERVICE_V2: u8 = 0x32;
+/// Request Service v2 response.
+pub const RES_REQUEST_SERVICE_V2: u8 = 0x33;
+/// Get System Status command.
+pub const CMD_GET_SYSTEM_STATUS: u8 = 0x38;
+/// Get System Status response.
+pub const RES_GET_SYSTEM_STATUS: u8 = 0x39;
+/// Request Specification Version command.
+pub const CMD_REQUEST_SPECIFICATION_VERSION: u8 = 0x3C;
+/// Request Specification Version response.
+pub const RES_REQUEST_SPECIFICATION_VERSION: u8 = 0x3D;
+/// Reset Mode command.
+pub const CMD_RESET_MODE: u8 = 0x3E;
+/// Reset Mode response.
+pub const RES_RESET_MODE: u8 = 0x3F;

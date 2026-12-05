@@ -30,10 +30,14 @@ mod test_support;
 extern crate std;
 
 pub use command::{
-    CMD_POLLING, CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
-    CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION, RES_POLLING,
-    RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
-    RES_REQUEST_SYSTEM_CODE, RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
+    CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_GET_SYSTEM_STATUS, CMD_POLLING, CMD_READ,
+    CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SERVICE_V2,
+    CMD_REQUEST_SPECIFICATION_VERSION, CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE,
+    CMD_SEARCH_SERVICE_CODE, CMD_WRITE, CMD_WRITE_WITHOUT_ENCRYPTION, RES_AUTHENTICATION1,
+    RES_AUTHENTICATION2, RES_GET_SYSTEM_STATUS, RES_POLLING, RES_READ, RES_READ_WITHOUT_ENCRYPTION,
+    RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE, RES_REQUEST_SERVICE_V2,
+    RES_REQUEST_SPECIFICATION_VERSION, RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE, RES_SEARCH_SERVICE_CODE,
+    RES_WRITE, RES_WRITE_WITHOUT_ENCRYPTION,
 };
 pub use crc::crc16_xmodem;
 pub use profile::{
@@ -57,10 +61,10 @@ pub use target::{
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
     STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
-    TargetReply, TargetSession, read_without_encryption_response_for,
-    request_response_response_for, request_service_response_for,
-    request_system_code_response_for, search_service_code_response_for,
-    write_without_encryption_response_for,
+    TargetReply, TargetSession, get_system_status_response_for, read_without_encryption_response_for,
+    request_response_response_for, request_service_response_for, request_service_v2_response_for,
+    request_specification_version_response_for, request_system_code_response_for,
+    reset_mode_response_for, search_service_code_response_for, write_without_encryption_response_for,
 };
 #[cfg(test)]
 pub use target::{

@@ -9,14 +9,16 @@ use super::auth::{
     write_secure_response_for,
 };
 use super::card::{
-    read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for, request_system_code_response_for,
-    search_service_code_response_for, write_without_encryption_response_for,
+    get_system_status_response_for, read_without_encryption_response_for,
+    request_response_response_for, request_service_response_for, request_service_v2_response_for,
+    request_specification_version_response_for, request_system_code_response_for,
+    reset_mode_response_for, search_service_code_response_for, write_without_encryption_response_for,
 };
 use crate::command::{
-    CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_POLLING, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
-    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE,
-    CMD_WRITE, CMD_WRITE_WITHOUT_ENCRYPTION,
+    CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_GET_SYSTEM_STATUS, CMD_POLLING, CMD_READ,
+    CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SERVICE_V2,
+    CMD_REQUEST_SPECIFICATION_VERSION, CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE,
+    CMD_SEARCH_SERVICE_CODE, CMD_WRITE, CMD_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::MAX_FRAME;
 use crate::profile::CardProfile;
@@ -184,6 +186,19 @@ impl TargetSession {
                     let session = self.secure_session.as_mut()?;
                     write_secure_response_for(frame, &mut self.profile, session)
                 }
+                CMD_REQUEST_SERVICE_V2 => {
+                    let system = self.profile.system(system_code)?;
+                    request_service_v2_response_for(frame, &self.profile, system)
+                }
+                CMD_REQUEST_SPECIFICATION_VERSION => {
+                    request_specification_version_response_for(frame, &self.profile)
+                }
+                CMD_RESET_MODE => {
+                    self.pending_auth = None;
+                    self.secure_session = None;
+                    reset_mode_response_for(frame, &self.profile)
+                }
+                CMD_GET_SYSTEM_STATUS => get_system_status_response_for(frame, &self.profile),
                 _ => None,
             }?;
             Some(TargetReply {
