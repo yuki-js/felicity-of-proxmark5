@@ -407,6 +407,75 @@ fn write_error(idm: &[u8; 8], status_flag1: u8, status_flag2: u8) -> Option<([u8
     target_frame(idm, RES_WRITE_WITHOUT_ENCRYPTION, &[status_flag1, status_flag2])
 }
 
+/// Builds the response to a Request Service v2 command.
+pub fn request_service_v2_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_REQUEST_SERVICE_V2, RES_REQUEST_SERVICE_V2};
+    let payload = request_payload(request, CMD_REQUEST_SERVICE_V2)?;
+    if payload.len() < 10 || payload[1..9] != profile.idm { return None; }
+    let node_count = payload[9] as usize;
+    if node_count == 0 || node_count > 32 || payload.len() != 10 + 2 * node_count { return None; }
+    let mut data = [0u8; 4 + 2 * 32];
+    data[0] = STATUS_FLAG1_OK;
+    data[1] = STATUS_FLAG2_OK;
+    data[2] = 0x00;
+    data[3] = node_count as u8;
+    for (index, node) in payload[10..].as_chunks::<2>().0.iter().enumerate() {
+        let node_code = u16::from_le_bytes(*node);
+        let key_version = if let Some(service) = system.service(node_code) {
+            service.key_version
+        } else if node_code == 0xFFFF || node_code == system.code || system.areas.iter().any(|a| a.code == node_code) {
+            0xFFFF
+        } else {
+            0xFFFF
+        };
+        data[4 + 2 * index..6 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
+    }
+    target_frame(&profile.idm, RES_REQUEST_SERVICE_V2, &data[..4 + 2 * node_count])
+}
+
+/// Builds the response to a Request Specification Version command.
+pub fn request_specification_version_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_REQUEST_SPECIFICATION_VERSION, RES_REQUEST_SPECIFICATION_VERSION};
+    let payload = request_payload(request, CMD_REQUEST_SPECIFICATION_VERSION)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    let data = [STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00, 0x00, 0x00, 0x00];
+    target_frame(&profile.idm, RES_REQUEST_SPECIFICATION_VERSION, &data)
+}
+
+/// Builds the response to a Reset Mode command.
+pub fn reset_mode_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_RESET_MODE, RES_RESET_MODE};
+    let payload = request_payload(request, CMD_RESET_MODE)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    target_frame(&profile.idm, RES_RESET_MODE, &[STATUS_FLAG1_OK, STATUS_FLAG2_OK])
+}
+
+/// Builds the response to a Get System Status command.
+pub fn get_system_status_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    use crate::command::{CMD_GET_SYSTEM_STATUS, RES_GET_SYSTEM_STATUS};
+    let payload = request_payload(request, CMD_GET_SYSTEM_STATUS)?;
+    if payload.len() != 11 || payload[1..9] != profile.idm { return None; }
+    if payload[9] != 0x00 || payload[10] != 0x00 { return None; }
+    let data = [STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00, 0x00];
+    target_frame(&profile.idm, RES_GET_SYSTEM_STATUS, &data)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,5 +538,63 @@ mod tests {
         assert_eq!(body[10], STATUS_FLAG2_OK);
         let block = profile.system(0x0123).unwrap().service(0x0009).unwrap().blocks[0];
         assert_eq!(block, core::array::from_fn::<u8, 16, _>(|i| i as u8));
+    }
+
+    #[test]
+    fn request_service_v2_returns_key_versions() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let mut extra = [0u8; 1 + 2];
+        extra[0] = 1;
+        extra[1..3].copy_from_slice(&0x000Bu16.to_le_bytes());
+        let request = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&extra));
+        let (resp, len) = request_service_v2_response_for(&request, &profile, system).unwrap();
+        let body = resp_body(&resp, len, crate::command::RES_REQUEST_SERVICE_V2);
+        assert_eq!(body[9], STATUS_FLAG1_OK);
+        assert_eq!(body[10], STATUS_FLAG2_OK);
+        assert_eq!(body[12], 1);
+        assert_eq!(&body[13..15], &0x0000u16.to_le_bytes());
+    }
+
+    #[test]
+    fn request_specification_version_reset_mode_and_system_status() {
+        let profile = CardProfile::target();
+        let req = target_request(crate::command::CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00,0x00]));
+        let (resp,len)=request_specification_version_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_REQUEST_SPECIFICATION_VERSION);
+        assert_eq!(&body[9..12], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK, 0x00]);
+
+        let req = target_request(crate::command::CMD_RESET_MODE, &target_data(&[0x00,0x00]));
+        let (resp,len)=reset_mode_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_RESET_MODE);
+        assert_eq!(&body[9..11], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK]);
+
+        let req = target_request(crate::command::CMD_GET_SYSTEM_STATUS, &target_data(&[0x00,0x00]));
+        let (resp,len)=get_system_status_response_for(&req,&profile).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_GET_SYSTEM_STATUS);
+        assert_eq!(&body[9..11], &[STATUS_FLAG1_OK, STATUS_FLAG2_OK]);
+    }
+
+    #[test]
+    fn compat_commands_reject_bad_requests() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+
+        let mut extra = [0u8; 1 + 2];
+        extra[0] = 1;
+        extra[1..3].copy_from_slice(&0x1234u16.to_le_bytes());
+        let req = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&extra));
+        let (resp,len)=request_service_v2_response_for(&req,&profile,system).unwrap();
+        let body=resp_body(&resp,len,crate::command::RES_REQUEST_SERVICE_V2);
+        assert_eq!(&body[13..15], &0xFFFFu16.to_le_bytes());
+        let bad = target_request(crate::command::CMD_REQUEST_SERVICE_V2, &target_data(&[0x01]));
+        assert!(request_service_v2_response_for(&bad,&profile,system).is_none());
+
+        let bad = target_request(crate::command::CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x01,0x00]));
+        assert!(request_specification_version_response_for(&bad,&profile).is_none());
+        let bad = target_request(crate::command::CMD_RESET_MODE, &target_data(&[0x00,0x01]));
+        assert!(reset_mode_response_for(&bad,&profile).is_none());
+        let bad = target_request(crate::command::CMD_GET_SYSTEM_STATUS, &target_data(&[0x00,0x01]));
+        assert!(get_system_status_response_for(&bad,&profile).is_none());
     }
 }
