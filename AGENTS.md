@@ -19,30 +19,27 @@
 - Read this file and `docs/for-ai-agents/dejima-access.md` before touching
   dejima.
 - Use only the procedure in `docs/for-ai-agents/dejima-access.md`.
+- Use `host/scripts/prepare.sh` for dejima bring-up. Do not reimplement the
+  bring-up steps by hand.
+- Use `host/scripts/dssh.sh` for SSH commands that
+  `docs/for-ai-agents/dejima-access.md` allows. Do not call `ssh` or `scp`
+  directly.
+- Use `host/scripts/flash.sh` for PM5 firmware flashing. Do not flash by hand.
 - Start a dejima Job only when no dejima pod is running.
-- Build a static `pm5proxy` from `host/cmd/proxy`, copy only it to
-  `/tmp/pm5proxy` via `scp`, and start only it via `ssh` with `/dev/ttyACM0`
-  and the TCP port.
-- RC-S380 diagnostics are allowed only by section 8 of
-  `docs/for-ai-agents/dejima-access.md`. Build `tools/rcs380` on devpod, copy
-  it with `scp`, start it via `ssh`, and use SSH for the RC-S380 log and USB
-  status. Use it only for the PM5 FeliCa path.
-- Use SSH and `scp` for the RC-S380. Do not use `kubectl exec` or
-  `kubectl cp` for the RC-S380. If the SSH user cannot open the RC-S380 USB
-  node, stop and report.
-- Use SSH and `scp` for copying and starting the proxy. Never use
-  `kubectl exec` or `kubectl cp`.
+- RC-S380 diagnostics are allowed only by section 6 of
+  `docs/for-ai-agents/dejima-access.md`. Use `host/scripts/prepare.sh` to build
+  and copy `rcs380`, then use `host/scripts/dssh.sh` only for the commands that
+  section 6 allows. Use RC-S380 diagnostics only for the PM5 FeliCa path.
+- If the SSH user cannot open the RC-S380 USB node, stop and report.
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
-- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, apply the
-  device-node fix in section 7 of `docs/for-ai-agents/dejima-access.md`
-  (`sudo -n chmod 666 /dev/ttyACM0`) and retry. This SSH-only `chmod` is
+- If `pm5proxy` reports `open /dev/ttyACM0: Permission denied`, retry
+  `host/scripts/prepare.sh`. `prepare.sh` applies the device-node fix in
+  section 5 of `docs/for-ai-agents/dejima-access.md`. This `chmod` is
   permanently allowed.
-- Flash the PM5 only by section 9 of `docs/for-ai-agents/dejima-access.md`.
-  Build the image on devpod, enter the bootrom with `pm5ctl
-  reboot-bootloader`, and run `pm5flash` on devpod through the proxy. Never
-  use `kubectl exec` or `kubectl cp`.
+- Flash the PM5 only by section 7 of `docs/for-ai-agents/dejima-access.md`
+  through `host/scripts/flash.sh`. Never use `kubectl exec` or `kubectl cp`.
 - Keep the project PM5-only and PM3-free.
 - Reach parity with `reference/oldfirmware/` for FeliCa and the existing host
   commands before adding ISO14443A/B or APDU.
@@ -60,15 +57,15 @@
 ## Must not
 
 - Use PM3 hardware, PM3 NG, or the upstream `pm3` client.
-- Use `kubectl exec` or `kubectl cp` on dejima, without exception. SSH and
-  `scp` are the only copy and start paths. If SSH is unavailable, stop and
-  report.
+- Call `ssh` or `scp` directly. Use `host/scripts/prepare.sh`,
+  `host/scripts/dssh.sh`, and `host/scripts/flash.sh`.
+- Use `kubectl exec` or `kubectl cp` on dejima, without exception. If SSH is
+  unavailable, stop and report.
 - Run any other command in dejima, including browsing files, reading logs,
   installing packages, reading `/dev/ttyACM0`, changing configuration, or
-  deleting the Job/Pod. The only exceptions are the SSH-only proxy start, the
-  SSH-only device-node `chmod` in section 7, the SSH-only RC-S380 procedure in
-  section 8, and the SSH-only firmware flashing procedure in section 9 of the
-  dejima-access document.
+  deleting the Job/Pod. The only exceptions are the commands that
+  `docs/for-ai-agents/dejima-access.md` allows through `host/scripts/dssh.sh`:
+  the device-node `chmod` in section 5 and the RC-S380 procedure in section 6.
 - Substitute `socat`, `ser2net`, or another proxy.
 - Expose the proxy through an Ingress or a public address.
 - Print or commit tokens or kubeconfigs.
