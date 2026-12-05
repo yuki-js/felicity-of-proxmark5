@@ -19,8 +19,14 @@
 - Read this file and `docs/for-ai-agents/dejima-access.md` before touching
   dejima.
 - Use only the procedure in `docs/for-ai-agents/dejima-access.md`.
-- Use `host/scripts/prepare.sh` for dejima bring-up. Do not reimplement the
-  bring-up steps by hand.
+- Use `host/scripts/prepare.sh` only when dejima is not ready. It starts the
+  dejima pod if needed and waits for SSH. Do not reimplement the bring-up
+  steps by hand.
+- Use `host/scripts/deploy-tools.sh` to build host tools on devpod and copy
+  `rcs380` / `pm5proxy` to dejima when the tools are missing or need updating.
+- Use `host/scripts/reconnect.sh` after PM5 re-enumeration to fix
+  `/dev/ttyACM0` permission, restart `pm5proxy`, and restore the local tunnel.
+  Do not run `prepare.sh` for this.
 - Use `host/scripts/dssh.sh` for SSH commands that
   `docs/for-ai-agents/dejima-access.md` allows. Do not call `ssh` or `scp`
   directly.
@@ -33,13 +39,14 @@
 - If the SSH user cannot open the RC-S380 USB node, stop and report.
 - Stop and report if `cmd/proxy` is missing, the build or pod fails, SSH is
   unavailable, the proxy does not start, or `pm5ctl` cannot reach the port.
+  SSH が通らないことだけで pod が存在しないと判断しない。pod の有無を先に確認する。
 - Delete temporary kubeconfigs after `pm5ctl` reaches the proxy.
 - If the SSH user cannot open the PM5 `/dev/ttyACM0` or an RC-S380
   `/dev/bus/usb/<bus>/<dev>` node because of permissions, run
   `host/scripts/dssh.sh 'sudo -n chmod 666 <device-node>'` and retry the
-  command. For `/dev/ttyACM0`, retrying `host/scripts/prepare.sh` is also
-  enough because `prepare.sh` applies the same fix. This `chmod` is
-  permanently allowed.
+  command. For `/dev/ttyACM0`, running `host/scripts/reconnect.sh` is also
+  enough because it applies the same fix and restarts `pm5proxy`. This
+  `chmod` is permanently allowed.
 - Flash the PM5 only by section 7 of `docs/for-ai-agents/dejima-access.md`
   through `host/scripts/flash.sh`. Never use `kubectl exec` or `kubectl cp`.
 - Keep the project PM5-only and PM3-free.
