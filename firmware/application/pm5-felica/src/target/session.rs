@@ -6,10 +6,12 @@
 
 use super::card::{
     read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for,
+    request_service_response_for, request_system_code_response_for,
+    search_service_code_response_for, write_without_encryption_response_for,
 };
 use crate::command::{
     CMD_POLLING, CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
+    CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::MAX_FRAME;
 use crate::profile::CardProfile;
@@ -87,14 +89,23 @@ impl TargetSession {
             })
         } else {
             let system_code = self.active_system?;
-            let system = self.profile.system(system_code)?;
             let (tx, len) = match command {
                 CMD_REQUEST_SERVICE => {
+                    let system = self.profile.system(system_code)?;
                     request_service_response_for(frame, &self.profile, system)
                 }
                 CMD_REQUEST_RESPONSE => request_response_response_for(frame, &self.profile),
                 CMD_READ_WITHOUT_ENCRYPTION => {
+                    let system = self.profile.system(system_code)?;
                     read_without_encryption_response_for(frame, &self.profile, system)
+                }
+                CMD_REQUEST_SYSTEM_CODE => request_system_code_response_for(frame, &self.profile),
+                CMD_SEARCH_SERVICE_CODE => {
+                    let system = self.profile.system(system_code)?;
+                    search_service_code_response_for(frame, &self.profile, system)
+                }
+                CMD_WRITE_WITHOUT_ENCRYPTION => {
+                    write_without_encryption_response_for(frame, &mut self.profile, system_code)
                 }
                 _ => None,
             }?;

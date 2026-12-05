@@ -30,7 +30,9 @@ extern crate std;
 
 pub use command::{
     CMD_POLLING, CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
-    RES_POLLING, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
+    CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION, RES_POLLING,
+    RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
+    RES_REQUEST_SYSTEM_CODE, RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
 };
 pub use crc::crc16_xmodem;
 pub use profile::{
@@ -56,6 +58,8 @@ pub use target::{
     STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
     TargetReply, TargetSession, read_without_encryption_response_for,
     request_response_response_for, request_service_response_for,
+    request_system_code_response_for, search_service_code_response_for,
+    write_without_encryption_response_for,
 };
 #[cfg(test)]
 pub use target::{

@@ -13,6 +13,10 @@ pub const POLL_RESPONSE_PREAMBLE: usize = 6;
 /// Trailing zero bytes that let the FPGA finish the last frame byte.
 pub const POLL_RESPONSE_TRAILER: usize = 2;
 
+/// Communication performance for Polling request code 0x02.
+/// D0=0x00, D1 bit0=212kbps, bit1=424kbps, bit7=autonomous antenna.
+const POLLING_COMMUNICATION_PERFORMANCE: [u8; 2] = [0x00, 0x83];
+
 /// Builds a FeliCa polling response frame.
 ///
 /// The returned slice contains sync, length, response code, IDm, PMm, the
@@ -28,7 +32,7 @@ pub fn poll_response(
     let system_bytes = system_code.to_be_bytes();
     let optional: &[u8] = match request_code {
         0x01 => &system_bytes,
-        0x02 => &[0x00, 0x01],
+        0x02 => &POLLING_COMMUNICATION_PERFORMANCE,
         _ => &[],
     };
     let len = 18 + optional.len();
@@ -90,6 +94,17 @@ mod tests {
         assert_eq!(len, 24);
         assert_eq!(&frame[2..4], &[0x14, 0x01]);
         assert_eq!(&frame[20..22], &[0x01, 0x23]);
+        assert_eq!(crc16_xmodem(&frame[2..24]), 0);
+    }
+
+    #[test]
+    fn builds_a_poll_response_with_communication_performance() {
+        let idm = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
+        let pmm = [0x00, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        let (frame, len) = poll_response(&idm, &pmm, 0x02, 0x0123);
+        assert_eq!(len, 24);
+        assert_eq!(&frame[2..4], &[0x14, 0x01]);
+        assert_eq!(&frame[20..22], &[0x00, 0x83]);
         assert_eq!(crc16_xmodem(&frame[2..24]), 0);
     }
 
