@@ -14,7 +14,7 @@ pm5ctl() {
 }
 
 restart_proxy() {
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 10); do
     ssh "${SSH_OPTS[@]}" "$SSH_TARGET" 'test -e /dev/ttyACM0' >/dev/null 2>&1 && break
     sleep 1
   done
@@ -27,7 +27,7 @@ restart_proxy() {
       -L 4000:127.0.0.1:4000 "$SSH_TARGET" \
       >"$OPENCODE_DIR/ssh-tunnel.log" 2>&1 &
 
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 5); do
     (echo >/dev/tcp/127.0.0.1/4000) >/dev/null 2>&1 && return 0
     sleep 1
   done
@@ -43,11 +43,11 @@ restart_proxy
 echo "flashing $IMAGE"
 "$OPENCODE_DIR/pm5flash" -port tcp://127.0.0.1:4000 -image "$IMAGE" | tr '\r' '\n' | tail -1
 
-sleep 6
+sleep 4
 
 restart_proxy
 
-for _ in $(seq 1 30); do
+for _ in $(seq 1 15); do
   pm5ctl ping >/dev/null 2>&1 && { pm5ctl info; exit 0; }
   sleep 1
 done

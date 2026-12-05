@@ -45,14 +45,14 @@ if [[ -z "$RUNNING" ]]; then
   echo "no Running dejima pod; creating Job $JOB"
   KUBECONFIG="$ADMIN_KC" kubectl -n aok create job --from=cronjob/dejima "$JOB"
   KUBECONFIG="$ADMIN_KC" kubectl -n aok wait \
-    --for=condition=Ready pod -l job-name="$JOB" --timeout=180s
+    --for=condition=Ready pod -l job-name="$JOB" --timeout=120s
 else
   echo "Running dejima pod found; not creating a Job"
 fi
 
 KUBECONFIG="$ADMIN_KC" kubectl -n aok get pods -l app=aok-dejima -o wide
 
-for _ in $(seq 1 60); do
+for _ in $(seq 1 15); do
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1 && { echo "dejima SSH is ready"; exit 0; }
   sleep 1
 done

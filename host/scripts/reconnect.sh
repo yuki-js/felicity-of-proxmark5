@@ -7,12 +7,12 @@ SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p "$SSH_PORT")
 
-for _ in $(seq 1 60); do
+for _ in $(seq 1 15); do
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" true >/dev/null 2>&1 && break
   sleep 1
 done
 
-for _ in $(seq 1 30); do
+for _ in $(seq 1 10); do
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" 'test -e /dev/ttyACM0' >/dev/null 2>&1 && break
   sleep 1
 done
@@ -26,7 +26,7 @@ sleep 1
     -L 4000:127.0.0.1:4000 "$SSH_TARGET" \
     >"$OPENCODE_DIR/ssh-tunnel.log" 2>&1 &
 
-for _ in $(seq 1 30); do
+for _ in $(seq 1 5); do
   (echo >/dev/tcp/127.0.0.1/4000) >/dev/null 2>&1 && exit 0
   sleep 1
 done
