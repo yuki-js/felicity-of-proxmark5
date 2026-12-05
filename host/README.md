@@ -41,23 +41,23 @@ C firmware in `../reference/oldfirmware/` is a read-only reference; do not rebui
 
 ## Dejima bring-up
 
-`scripts/dejima.sh` follows `docs/for-ai-agents/dejima-access.md`. It creates
+`scripts/prepare.sh` follows `docs/for-ai-agents/dejima-access.md`. It creates
 the temporary kubeconfigs, starts a dejima Job only when no pod is running,
-builds the host tools, copies only `pm5proxy` with `scp`, starts it with SSH,
-opens the local SSH forward, and removes the temporary kubeconfigs after
-`pm5ctl` reaches the proxy. It never uses `kubectl exec` or `kubectl cp`.
+builds the host tools, copies `pm5proxy` and `rcs380` with `scp`, starts the
+proxy with SSH, opens the local SSH forward, and removes the temporary
+kubeconfigs after `pm5ctl` reaches the proxy. It never uses `kubectl exec` or
+`kubectl cp`.
 
 ```bash
-./host/scripts/dejima.sh up
-./host/scripts/dejima.sh flash firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
-./host/scripts/dejima.sh rcs380 poll 10
-./host/scripts/dejima.sh status
+./host/scripts/prepare.sh
+./host/scripts/flash.sh firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
+./host/scripts/dssh.sh '/tmp/rcs380 poll 10'
 ```
 
-`up` is idempotent. `flash` restarts the proxy after each USB
-re-enumeration. `rcs380` builds the tool with Cargo, copies it with `scp`, and
-starts it with SSH. The script needs `kubectl`, `ssh`, `scp`, and `go`; the
-RC-S380 subcommand also needs `cargo`.
+`prepare.sh` is idempotent. `flash.sh` restarts the proxy after each USB
+re-enumeration. `prepare.sh` needs `kubectl`, `ssh`, `scp`, `go`, and `cargo`.
+`dssh.sh` is the SSH wrapper for commands that
+`docs/for-ai-agents/dejima-access.md` allows.
 
 `pm5proxy` is a byte bridge between the serial port and TCP. It serves one
 client at a time, opens the serial port for each client, and does not parse

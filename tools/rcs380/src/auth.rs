@@ -7,10 +7,9 @@ use std::error::Error;
 use std::path::Path;
 
 use felica::felica_standard::{BlockListElement, FelicaStandard};
-use felica::{
-    FelicaDriver, KeyStore, ReaderPreference, ResolvedNodeKeys, SearchServiceCodeResult,
-    ServiceCode, open_reader,
-};
+use felica::{FelicaDriver, KeyStore, ResolvedNodeKeys, SearchServiceCodeResult, ServiceCode};
+
+use crate::reader::open_device;
 
 /// Maximum blocks probed per service.
 const MAX_PROBE_BLOCKS: u16 = 16;
@@ -19,11 +18,11 @@ const MAX_PROBE_BLOCKS: u16 = 16;
 /// `keys_dir`, and prints the readable blocks.
 pub(crate) fn dump(keys_dir: &str) -> Result<(), Box<dyn Error>> {
     let keys_dir = Path::new(keys_dir);
-    let mut reader = open_reader(ReaderPreference::ForcePort100)?;
+    let mut device = open_device()?;
 
     let (idm, system_codes) = {
         let (mut felica, polled) =
-            FelicaStandard::polling(reader.driver_mut(), "212F", 0xFFFF, 0x00, 0x00)?;
+            FelicaStandard::polling(&mut device, "212F", 0xFFFF, 0x00, 0x00)?;
         println!("idm={}", hex::encode(&polled.idm));
         println!("pmm={}", hex::encode(&polled.pmm));
         (polled.idm, felica.request_system_code()?)
@@ -47,7 +46,7 @@ pub(crate) fn dump(keys_dir: &str) -> Result<(), Box<dyn Error>> {
 
         println!("system=0x{system_code:04X}");
         let (mut system, _) =
-            FelicaStandard::polling(reader.driver_mut(), "212F", system_code, 0x00, 0x00)?;
+            FelicaStandard::polling(&mut device, "212F", system_code, 0x00, 0x00)?;
 
         let (areas, services) = enumerate(&mut system)?;
         for code in services {

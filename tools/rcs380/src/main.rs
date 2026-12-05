@@ -14,31 +14,58 @@ mod selftest;
 use std::env;
 use std::error::Error;
 
+use reader::UsbSelector;
+
 fn main() -> Result<(), Box<dyn Error>> {
     env_logger::init();
 
-    let args: Vec<String> = env::args().collect();
-    let command = args.get(1).map(String::as_str).unwrap_or("help");
+    let args: Vec<String> = env::args().skip(1).collect();
+    let (selector, args) = parse_global_args(&args)?;
+    reader::set_cli_selector(selector);
+
+    let command = args.first().map(String::as_str).unwrap_or("help");
 
     match command {
         "info" => diagnostics::info(),
-        "carrier" => diagnostics::carrier(parse_seconds(&args, 2, 5)?),
-        "poll" => diagnostics::poll(parse_seconds(&args, 2, 10)?),
+        "carrier" => diagnostics::carrier(parse_seconds(&args, 1, 5)?),
+        "poll" => diagnostics::poll(parse_seconds(&args, 1, 10)?),
         "emulate" => emulate::emulate(),
         "poll-target" => emulate::poll_target(),
-        "field" => diagnostics::field(parse_seconds(&args, 2, 10)?),
-        "raw" => raw::raw(&args[2..]),
-        "raw-batch" => raw::raw_batch(&args[2..]),
+        "field" => diagnostics::field(parse_seconds(&args, 1, 10)?),
+        "raw" => raw::raw(&args[1..]),
+        "raw-batch" => raw::raw_batch(&args[1..]),
         "selftest" => selftest::selftest(),
         "request-service" => diagnostics::request_service(),
         "read" => diagnostics::read(),
         "dump" => card::dump(),
-        "auth-dump" => auth::dump(args.get(2).map(String::as_str).unwrap_or("data/felica-keys")),
+        "auth-dump" => auth::dump(args.get(1).map(String::as_str).unwrap_or("data/felica-keys")),
         _ => {
             usage();
             Ok(())
         }
     }
+}
+
+fn parse_global_args(args: &[String]) -> Result<(Option<UsbSelector>, Vec<String>), Box<dyn Error>> {
+    let mut selector = None;
+    let mut remaining = Vec::with_capacity(args.len());
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--usb" {
+            i += 1;
+            let value = args
+                .get(i)
+                .ok_or("--usb needs a bus:addr value (for example 001:017)")?;
+            selector = Some(UsbSelector::parse(value)?);
+        } else if let Some(value) = arg.strip_prefix("--usb=") {
+            selector = Some(UsbSelector::parse(value)?);
+        } else {
+            remaining.push(arg.clone());
+        }
+        i += 1;
+    }
+    Ok((selector, remaining))
 }
 
 fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box<dyn Error>> {
@@ -50,8 +77,11 @@ fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box
 
 fn usage() {
     eprintln!(
-        "usage: rcs380 <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|selftest|request-service|read|dump|auth-dump [keys_dir]>"
+        "usage: rcs380 [--usb <bus:addr>] <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|selftest|request-service|read|dump|auth-dump [keys_dir]>"
     );
+    eprintln!();
+    eprintln!("  --usb <bus:addr>  select RC-S380 by USB bus/device (example: 001:017)");
+    eprintln!("                    fallback: RCS380_USB env var, then first RC-S380");
     eprintln!();
     eprintln!("  info              show the attached reader");
     eprintln!("  carrier [secs]    turn the RF carrier on for N seconds (default 5)");
