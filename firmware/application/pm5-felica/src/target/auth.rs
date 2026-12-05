@@ -10,7 +10,6 @@ use crate::frame::{MAX_FRAME, request_payload};
 use crate::profile::{BLOCK_SIZE, CardProfile, SystemProfile};
 use super::session::{PendingAuth, SecureSession};
 
-const MAX_SERVICES: usize = 16;
 const MAX_BLOCKS: usize = 4;
 
 fn write_frame_no_idm(response_code: u8, data: &[u8]) -> Option<([u8; MAX_FRAME], usize)> {
@@ -160,32 +159,6 @@ pub fn authentication2_response_for(
     Some((tx, len, session))
 }
 
-fn decrypt_secure(request: &[u8], cmd: u8, session: &SecureSession) -> Option<heapless::Vec<u8, 256>> {
-    // secure request: sync/len/cmd/encrypted.../crc (no IDm)
-    // request_payload won't work because it expects command at [3] but also no IDm layout is different.
-    if request.len() < 6 || request[0] != 0xB2 || request[1] != 0x4D || request[3] != cmd { return None; }
-    let length = request[2] as usize;
-    if length + 4 != request.len() { return None; }
-    let enc = &request[4..request.len() - 2];
-    if enc.len() % 8 != 0 || enc.len() < 16 { return None; }
-    let mut dec = [0u8; 256];
-    let iv = [0u8; 8];
-    des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
-    // verify MAC (last 8 bytes)
-    let mac_off = enc.len() - 8;
-    let mac = des_mac(cmd + 1, &dec[..mac_off]);
-    if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
-    // payload is TN(2)+TID(6)+inner
-    if mac_off < 8 { return None; }
-    let tid = &dec[2..8];
-    if !constant_time_eq(tid, &session.tid) { return None; }
-    let tn = u16::from_le_bytes([dec[0], dec[1]]);
-    // basic monotonic check
-    if tn <= session.tn { /* allow first? */ }
-    let mut out: heapless::Vec<u8, 256> = heapless::Vec::new();
-    for b in &dec[8..mac_off] { let _ = out.push(*b); }
-    Some(out)
-}
 
 pub fn read_secure_response_for(
     request: &[u8],
@@ -365,7 +338,7 @@ mod tests {
         // auth2
         let challenge2b = ctx.encrypt_c2b(&random2);
         let req2 = target_request(CMD_AUTHENTICATION2, &target_data(&challenge2b));
-        let (resp2, len2, session) = authentication2_response_for(&req2, &profile, &system, &pending).unwrap();
+        let (resp2, _len2, session) = authentication2_response_for(&req2, &profile, &system, &pending).unwrap();
         // response is no-IDm encrypted frame
         assert_eq!(resp2[TARGET_PREAMBLE+3], RES_AUTHENTICATION2);
         let frame_len = resp2[TARGET_PREAMBLE+2] as usize;

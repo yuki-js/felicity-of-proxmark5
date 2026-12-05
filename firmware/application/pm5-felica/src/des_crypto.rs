@@ -92,6 +92,7 @@ impl DesAuthContext {
         Self { alpha, beta, l }
     }
 
+    #[allow(dead_code)]
     pub fn encrypt_c1a(&self, random1: &DesBlock) -> DesBlock {
         tdes2_encrypt_block(&self.alpha, &self.l, random1)
     }
@@ -101,15 +102,18 @@ impl DesAuthContext {
     pub fn encrypt_c1b(&self, random1: &DesBlock) -> DesBlock {
         tdes2_encrypt_block(&self.l, &self.beta, random1)
     }
+    #[allow(dead_code)]
     pub fn decrypt_c1b(&self, c1b: &DesBlock) -> DesBlock {
         tdes2_decrypt_block(&self.l, &self.beta, c1b)
     }
     pub fn encrypt_c2a(&self, random2: &DesBlock) -> DesBlock {
         tdes2_encrypt_block(&self.l, &self.beta, random2)
     }
+    #[allow(dead_code)]
     pub fn decrypt_c2a(&self, c2a: &DesBlock) -> DesBlock {
         tdes2_decrypt_block(&self.l, &self.beta, c2a)
     }
+    #[allow(dead_code)]
     pub fn encrypt_c2b(&self, random2: &DesBlock) -> DesBlock {
         tdes2_encrypt_block(&self.alpha, &self.l, random2)
     }
