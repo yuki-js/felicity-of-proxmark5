@@ -16,6 +16,18 @@ pub const RES_REQUEST_RESPONSE: u8 = 0x05;
 pub const CMD_READ_WITHOUT_ENCRYPTION: u8 = 0x06;
 /// Read Without Encryption response (U-MAN 4.4.5).
 pub const RES_READ_WITHOUT_ENCRYPTION: u8 = 0x07;
+/// Write Without Encryption command.
+pub const CMD_WRITE_WITHOUT_ENCRYPTION: u8 = 0x08;
+/// Write Without Encryption response.
+pub const RES_WRITE_WITHOUT_ENCRYPTION: u8 = 0x09;
+/// Search Service Code command.
+pub const CMD_SEARCH_SERVICE_CODE: u8 = 0x0A;
+/// Search Service Code response.
+pub const RES_SEARCH_SERVICE_CODE: u8 = 0x0B;
+/// Request System Code command.
+pub const CMD_REQUEST_SYSTEM_CODE: u8 = 0x0C;
+/// Request System Code response.
+pub const RES_REQUEST_SYSTEM_CODE: u8 = 0x0D;
 /// Authentication1 command (DES).
 pub const CMD_AUTHENTICATION1: u8 = 0x10;
 /// Authentication1 response (DES).

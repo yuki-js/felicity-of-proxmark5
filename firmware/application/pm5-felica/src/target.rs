@@ -14,7 +14,8 @@ mod session;
 
 pub use card::{
     read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for,
+    request_service_response_for, request_system_code_response_for,
+    search_service_code_response_for, write_without_encryption_response_for,
 };
 #[cfg(test)]
 pub use profile::{
