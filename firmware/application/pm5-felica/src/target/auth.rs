@@ -198,7 +198,7 @@ pub fn read_secure_response_for(
         blocks[i] = (service_order, bn);
         cursor += elen;
     }
-    if cursor != inner.len() { return None; }
+    if cursor > inner.len() { return None; }
 
     let system = profile.systems.iter().find(|s| s.code == session.system_code)?;
     let mut plain = [0u8; 256];
@@ -267,7 +267,7 @@ pub fn write_secure_response_for(
         cursor += elen;
     }
     let data_end = cursor + BLOCK_SIZE * block_count;
-    if data_end != inner.len() { return None; }
+    if data_end > inner.len() { return None; }
     let system_code = session.system_code;
     let system = profile.systems.iter_mut().find(|s| s.code == system_code)?;
     for i in 0..block_count {
@@ -406,5 +406,48 @@ mod tests {
         let last = bad_mac.len()-3;
         bad_mac[last] ^= 0xFF;
         assert!(read_secure_response_for(&bad_mac,&profile,&mut session).is_none());
+    }
+
+    #[test]
+    fn secure_read_write_round_trip_updates_profile() {
+        let mut profile = make_profile();
+        let system = profile.systems[0].clone();
+        let mut extra = [0u8; 1+2+1+2+8];
+        extra[0]=1; extra[1]=0x00; extra[2]=0x00; extra[3]=1; extra[4]=0x0B; extra[5]=0x10;
+        extra[6..14].copy_from_slice(&[0x55u8;8]);
+        let req = target_request(CMD_AUTHENTICATION1, &target_data(&extra));
+        let random2=[0x66u8;8];
+        let (_r,_l,pending)=authentication1_response_for(&req,&profile,&system,random2).unwrap();
+        let challenge2b = DesAuthContext{alpha:pending.alpha,beta:pending.beta,l:pending.l}.encrypt_c2b(&random2);
+        let req2 = target_request(CMD_AUTHENTICATION2, &target_data(&challenge2b));
+        let (_r2,_l2,mut session)=authentication2_response_for(&req2,&profile,&system,&pending).unwrap();
+
+        // Read block 0 (service order 0 -> 100B)
+        let inner = [0x01u8, 0x80, 0x00];
+        let read_req = make_secure_frame(CMD_READ, &session, 2, &inner);
+        let (resp, len) = read_secure_response_for(&read_req, &profile, &mut session).unwrap();
+        let plain = decrypt_response(RES_READ, &session.key, &resp, len);
+        assert_eq!(u16::from_le_bytes([plain[0],plain[1]]), 3); // TN+1
+        assert_eq!(&plain[2..8], &session.tid);
+        assert_eq!(&plain[8..11], &[0x00,0x00,0x01]); // status ok, block count 1
+        assert_eq!(&plain[11..27], &[0x11u8;16]);
+
+        // Write block 0
+        let mut win = [0u8; 3+16];
+        win[0]=0x01; win[1]=0x80; win[2]=0x00; win[3..19].copy_from_slice(&[0x22u8;16]);
+        let write_req = make_secure_frame(CMD_WRITE, &session, 4, &win);
+        let (wresp,wlen)=write_secure_response_for(&write_req,&mut profile,&mut session).unwrap();
+        let wplain = decrypt_response(RES_WRITE, &session.key, &wresp, wlen);
+        assert_eq!(u16::from_le_bytes([wplain[0],wplain[1]]), 5);
+        assert_eq!(&wplain[8..10], &[0x00,0x00]);
+        let block = profile.system(0x8918).unwrap().service(0x100B).unwrap().blocks[0];
+        assert_eq!(block, [0x22u8;16]);
+
+        // Read back updated block
+        let read_req2 = make_secure_frame(CMD_READ, &session, 6, &inner);
+        let (resp2,len2)=read_secure_response_for(&read_req2,&profile,&mut session).unwrap();
+        let plain2 = decrypt_response(RES_READ, &session.key, &resp2, len2);
+        assert_eq!(u16::from_le_bytes([plain2[0],plain2[1]]), 7);
+        assert_eq!(&plain2[11..27], &[0x22u8;16]);
     }
 }
