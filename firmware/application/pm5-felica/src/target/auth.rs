@@ -175,7 +175,7 @@ pub fn read_secure_response_for(
     let iv = [0u8; 8];
     des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
     let mac_off = enc.len() - 8;
-    let mac = des_mac(RES_READ, &dec[..mac_off]);
+    let mac = des_mac(CMD_READ, &dec[..mac_off]);
     if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
     if mac_off < 9 { return None; }
     if !constant_time_eq(&dec[2..8], &session.tid) { return None; }
@@ -244,7 +244,7 @@ pub fn write_secure_response_for(
     let iv = [0u8; 8];
     des_cbc_decrypt(&session.key, &iv, enc, &mut dec[..enc.len()])?;
     let mac_off = enc.len() - 8;
-    let mac = des_mac(RES_WRITE, &dec[..mac_off]);
+    let mac = des_mac(CMD_WRITE, &dec[..mac_off]);
     if !constant_time_eq(&mac, &dec[mac_off..enc.len()]) { return None; }
     if mac_off < 9 { return None; }
     if !constant_time_eq(&dec[2..8], &session.tid) { return None; }
