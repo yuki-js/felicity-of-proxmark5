@@ -235,22 +235,22 @@ pub fn search_service_code_response_for(
     }
 
     let index = u16::from_le_bytes([payload[9], payload[10]]) as usize;
-    let mut pos = 0usize;
-    for area in &system.areas {
-        if pos == index {
-            let mut data = [0u8; 4];
-            data[0..2].copy_from_slice(&area.area_code.to_le_bytes());
-            data[2..4].copy_from_slice(&area.end_service_code.to_le_bytes());
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+    for (pos, node) in system.nodes.iter().enumerate() {
+        if pos != index {
+            continue;
         }
-        pos += 1;
-    }
-    for service in &system.services {
-        if pos == index {
-            let data = service.service_code.to_le_bytes();
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+        match node {
+            crate::profile::Node::Area(a) => {
+                let mut data = [0u8; 4];
+                data[0..2].copy_from_slice(&a.area_code.to_le_bytes());
+                data[2..4].copy_from_slice(&a.end_service_code.to_le_bytes());
+                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
+            crate::profile::Node::Service(s) => {
+                let data = s.service_code.to_le_bytes();
+                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
         }
-        pos += 1;
     }
 
     target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &[0xFF, 0xFF])
@@ -377,11 +377,10 @@ pub fn write_without_encryption_response_for(
         .find(|s| s.system_code == system_code)?;
     for (i, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let service_code = services[service_order];
-        let blocks_vec = system
-            .services
-            .iter_mut()
-            .find(|service| service.service_code == service_code)
-            .map(|service| &mut service.blocks)?;
+        let blocks_vec = system.nodes.iter_mut().find_map(|node| match node {
+            crate::profile::Node::Service(s) if s.service_code == service_code => Some(&mut s.blocks),
+            _ => None,
+        })?;
         let offset = cursor + BLOCK_SIZE * i;
         let dst = blocks_vec.get_mut(block_number as usize)?;
         dst.copy_from_slice(&payload[offset..offset + BLOCK_SIZE]);

@@ -6,7 +6,7 @@
 
 use heapless::Vec;
 use hex_literal::hex;
-use pm5_felica::{AreaProfile, CardProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
+use pm5_felica::{AreaNode, CardProfile, Node, PROFILE_VERSION, ServiceNode, SystemProfile};
 
 include!(concat!(env!("OUT_DIR"), "/student_card.rs"));
 
@@ -17,15 +17,14 @@ pub(crate) fn test_profile() -> CardProfile {
         system_code: 0x0123,
         system_key_version: 0x0001,
         system_key: [0u8; 8],
-        areas: Vec::new(),
-        services: Vec::new(),
+        nodes: Vec::new(),
     };
-    let _ = system.areas.push(AreaProfile {
+    let _ = system.nodes.push(Node::Area(AreaNode {
         area_code: 0x0000,
         end_service_code: 0xFFFE,
         key_version: 0x0001,
         key: [0u8; 8],
-    });
+    }));
 
     let mut read_only_blocks = Vec::new();
     for block in [
@@ -34,13 +33,13 @@ pub(crate) fn test_profile() -> CardProfile {
     ] {
         let _ = read_only_blocks.push(block);
     }
-    let _ = system.services.push(ServiceProfile {
+    let _ = system.nodes.push(Node::Service(ServiceNode {
         service_code: 0x000B,
         attribute: 0x0B,
         key_version: 0x0000,
         key: [0u8; 8],
         blocks: read_only_blocks,
-    });
+    }));
 
     let mut read_write_blocks = Vec::new();
     for block in [
@@ -51,13 +50,13 @@ pub(crate) fn test_profile() -> CardProfile {
     ] {
         let _ = read_write_blocks.push(block);
     }
-    let _ = system.services.push(ServiceProfile {
+    let _ = system.nodes.push(Node::Service(ServiceNode {
         service_code: 0x0009,
         attribute: 0x09,
         key_version: 0x0000,
         key: [0u8; 8],
         blocks: read_write_blocks,
-    });
+    }));
 
     let mut systems = Vec::new();
     let _ = systems.push(system);

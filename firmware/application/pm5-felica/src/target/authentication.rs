@@ -200,7 +200,7 @@ fn ct_eq(a: &[u8; 8], b: &[u8; 8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::{AreaProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
+    use crate::profile::{AreaNode, Node, PROFILE_VERSION, ServiceNode, SystemProfile};
     use crate::secure::des::{
         check_packet_mac_des, decrypt_3des_block, decrypt_des_cbc_zero_iv_into, encrypt_3des_block,
         encrypt_des_block,
@@ -215,25 +215,24 @@ mod tests {
             system_code: 0x1234,
             system_key_version: 0x0001,
             system_key: hex!("0011223344556677"),
-            areas: Vec::new(),
-            services: Vec::new(),
+            nodes: Vec::new(),
         };
-        let _ = system.areas.push(AreaProfile {
+        let _ = system.nodes.push(Node::Area(AreaNode {
             area_code: 0x0000,
             end_service_code: 0xFFFE,
             key_version: 0x0001,
             key: hex!("8899AABBCCDDEEFF"),
-        });
+        }));
         let mut blocks = Vec::new();
         let _ = blocks.push(hex!("000102030405060708090a0b0c0d0e0f"));
         let _ = blocks.push(hex!("101112131415161718191a1b1c1d1e1f"));
-        let _ = system.services.push(ServiceProfile {
+        let _ = system.nodes.push(Node::Service(ServiceNode {
             service_code: 0x000B,
             attribute: 0x0B,
             key_version: 0x0001,
             key: hex!("FFEEDDCCBBAA9988"),
             blocks,
-        });
+        }));
         let mut systems = Vec::new();
         let _ = systems.push(system);
         CardProfile {
