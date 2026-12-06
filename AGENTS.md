@@ -28,8 +28,9 @@
   `/dev/ttyACM0` permission, restart `pm5proxy`, and restore the local tunnel.
   Do not run `prepare.sh` for this.
 - Use `host/scripts/dssh.sh` for SSH commands that
-  `docs/for-ai-agents/dejima-access.md` allows. Do not call `ssh` or `scp`
-  directly.
+  `docs/for-ai-agents/dejima-access.md` allows. Use `host/scripts/dscp.sh` for
+  file copies when a script does not already cover them. Do not call `ssh` or
+  `scp` directly.
 - Use `host/scripts/flash.sh` for PM5 firmware flashing. Do not flash by hand.
 - Start a dejima Job only when no dejima pod is running.
 - RC-S380 diagnostics are allowed only by section 6 of

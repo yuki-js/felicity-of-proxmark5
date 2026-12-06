@@ -3,8 +3,8 @@
 The PM5 and the RC-S380 are attached to the `dejima` pod in the `aok`
 namespace. Use this procedure only. `kubectl exec` and `kubectl cp` are
 forbidden, without exception. Direct `ssh` and `scp` calls are also
-forbidden. Use `host/scripts/prepare.sh`, `host/scripts/dssh.sh`, and
-`host/scripts/flash.sh`. If SSH is unavailable, stop and report; do not fall
+forbidden. Use `host/scripts/prepare.sh`, `host/scripts/dssh.sh`,
+`host/scripts/dscp.sh`, and `host/scripts/flash.sh`. If SSH is unavailable, stop and report; do not fall
 back to `kubectl exec`.
 
 ## 1. Prepare dejima
