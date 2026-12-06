@@ -38,16 +38,16 @@ pub fn request_service_response_for(
     data[0] = node_count as u8;
     for (index, node) in payload[10..].as_chunks::<2>().0.iter().enumerate() {
         let node_code = u16::from_le_bytes(*node);
-        let key_version = if let Some(service) = system.service(node_code) {
-            service.key_version
-        } else if node_code == 0xFFFF
-            || node_code == system.code
-            || system.areas.iter().any(|area| area.code == node_code)
-        {
-            0x0001
-        } else {
-            0xFFFF
-        };
+        let key_version = system
+            .node_key_version(node_code)
+            .or_else(|| {
+                if node_code == system.code {
+                    Some(0x0001)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0xFFFF);
         data[1 + 2 * index..3 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
     }
 

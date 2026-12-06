@@ -108,7 +108,7 @@ pub fn handle_authentication1(
     }
 
     let (group_key, user_key) = generate_service_keys_des(
-        &system.key,
+        &system.ffff_key,
         &area_keys[..area_count],
         &service_keys[..service_count],
     );
@@ -213,7 +213,8 @@ mod tests {
     fn keyed_profile() -> CardProfile {
         let mut system = SystemProfile {
             code: 0x1234,
-            key: hex!("0011223344556677"),
+            ffff_key_version: 0x0001,
+            ffff_key: hex!("0011223344556677"),
             areas: Vec::new(),
             services: Vec::new(),
         };
@@ -253,7 +254,7 @@ mod tests {
         let profile = keyed_profile();
         let system = profile.system(0x1234).unwrap();
         let (group, user) = generate_service_keys_des(
-            &system.key,
+            &system.ffff_key,
             &[system.areas[0].key],
             &[system.services[0].key],
         );

@@ -56,8 +56,13 @@ impl ServiceProfile {
 pub struct SystemProfile {
     /// System Code.
     pub code: u16,
-    /// DES system key used for Authentication1 key derivation.
-    pub key: [u8; 8],
+    /// Key version for the System node (node code 0xFFFF).
+    pub ffff_key_version: u16,
+    /// DES key for the System node (node code 0xFFFF).
+    ///
+    /// The System node is represented by node code 0xFFFF. This key is the
+    /// root of the DES Authentication1 key-derivation chain.
+    pub ffff_key: [u8; 8],
     /// Areas in the System.
     pub areas: Vec<AreaProfile, MAX_AREAS>,
     /// Services in the System.
@@ -68,6 +73,22 @@ impl SystemProfile {
     /// Looks up a Service by its full Service Code.
     pub fn service(&self, code: u16) -> Option<&ServiceProfile> {
         self.services.iter().find(|service| service.code == code)
+    }
+
+    /// Returns the key version for a node code known by this system.
+    ///
+    /// Node code 0xFFFF is the System node. Unknown nodes return `None`.
+    pub fn node_key_version(&self, node_code: u16) -> Option<u16> {
+        if node_code == crate::command::SYSTEM_NODE_CODE {
+            return Some(self.ffff_key_version);
+        }
+        if let Some(service) = self.service(node_code) {
+            return Some(service.key_version);
+        }
+        if self.areas.iter().any(|area| area.code == node_code) {
+            return Some(0x0001);
+        }
+        None
     }
 }
 
@@ -94,7 +115,8 @@ impl CardProfile {
     pub fn target() -> Self {
         let mut system = SystemProfile {
             code: crate::target::TARGET_SYSTEM_CODE,
-            key: [0u8; 8],
+            ffff_key_version: 0x0001,
+            ffff_key: [0u8; 8],
             areas: Vec::new(),
             services: Vec::new(),
         };

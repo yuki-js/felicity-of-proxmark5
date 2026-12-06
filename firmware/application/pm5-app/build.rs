@@ -64,13 +64,26 @@ fn generate(text: &str) -> String {
         );
 
         source.push_str("    {\n");
-        let system_key = optional_key_bytes(&system["key"]);
+        let system_node_key = optional_key_bytes(if system["ffff_key"].is_null() {
+            &system["key"]
+        } else {
+            &system["ffff_key"]
+        });
+        let system_node_key_version = system["ffff_key_version"]
+            .as_str()
+            .map(parse_hex_u16)
+            .unwrap_or(0x0001);
         source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
         writeln!(source, "            code: 0x{system_code:04X},").unwrap();
         writeln!(
             source,
-            "            key: hex!(\"{}\"),",
-            hex_string(&system_key)
+            "            ffff_key_version: 0x{system_node_key_version:04X},"
+        )
+        .unwrap();
+        writeln!(
+            source,
+            "            ffff_key: hex!(\"{}\"),",
+            hex_string(&system_node_key)
         )
         .unwrap();
         source.push_str("            areas: heapless::Vec::new(),\n");

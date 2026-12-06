@@ -23,7 +23,8 @@ fn multi_system_round_trips() {
     let mut profile = CardProfile::target();
     let mut system = SystemProfile {
         code: 0xFE00,
-        key: [0u8; 8],
+        ffff_key_version: 0x0001,
+        ffff_key: [0u8; 8],
         areas: Vec::new(),
         services: Vec::new(),
     };
