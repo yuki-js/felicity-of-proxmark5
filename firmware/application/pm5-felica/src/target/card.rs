@@ -38,16 +38,7 @@ pub fn request_service_response_for(
     data[0] = node_count as u8;
     for (index, node) in payload[10..].as_chunks::<2>().0.iter().enumerate() {
         let node_code = u16::from_le_bytes(*node);
-        let key_version = if let Some(service) = system.service(node_code) {
-            service.key_version
-        } else if node_code == 0xFFFF
-            || node_code == system.code
-            || system.areas.iter().any(|area| area.code == node_code)
-        {
-            0x0001
-        } else {
-            0xFFFF
-        };
+        let key_version = system.node_key_version(node_code).unwrap_or(0xFFFF);
         data[1 + 2 * index..3 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
     }
 
@@ -244,23 +235,27 @@ pub fn search_service_code_response_for(
     }
 
     let index = u16::from_le_bytes([payload[9], payload[10]]) as usize;
-    let mut pos = 0usize;
-    // Directory order: areas in order, then services in order.
-    for area in system.areas.iter() {
-        if pos == index {
-            let mut data = [0u8; 4];
-            data[0..2].copy_from_slice(&area.code.to_le_bytes());
-            data[2..4].copy_from_slice(&area.end_service_code.to_le_bytes());
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+    for (pos, node) in system.searchable_nodes().enumerate() {
+        if pos != index {
+            continue;
         }
-        pos += 1;
-    }
-    for service in system.services.iter() {
-        if pos == index {
-            let data = service.code.to_le_bytes();
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+        match node {
+            crate::profile::NodeProfile::Area {
+                code,
+                end_service_code,
+                ..
+            } => {
+                let mut data = [0u8; 4];
+                data[0..2].copy_from_slice(&code.to_le_bytes());
+                data[2..4].copy_from_slice(&end_service_code.to_le_bytes());
+                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
+            crate::profile::NodeProfile::Service { code, .. } => {
+                let data = code.to_le_bytes();
+                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
+            crate::profile::NodeProfile::System { .. } => {}
         }
-        pos += 1;
     }
 
     target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &[0xFF, 0xFF])
@@ -387,12 +382,14 @@ pub fn write_without_encryption_response_for(
         .find(|s| s.code == system_code)?;
     for (i, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let service_code = services[service_order];
-        let service = system
-            .services
-            .iter_mut()
-            .find(|s| s.code == service_code)?;
+        let blocks_vec = system.nodes.iter_mut().find_map(|node| match node {
+            crate::profile::NodeProfile::Service { code, blocks, .. } if *code == service_code => {
+                Some(blocks)
+            }
+            _ => None,
+        })?;
         let offset = cursor + BLOCK_SIZE * i;
-        let dst = service.blocks.get_mut(block_number as usize)?;
+        let dst = blocks_vec.get_mut(block_number as usize)?;
         dst.copy_from_slice(&payload[offset..offset + BLOCK_SIZE]);
     }
 

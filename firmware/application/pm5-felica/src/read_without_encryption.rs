@@ -115,7 +115,6 @@ pub fn parse_read_without_encryption_response(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame::request_payload as frame_payload;
     use crate::test_support::target_request;
     use crate::{CMD_READ_WITHOUT_ENCRYPTION, TARGET_IDM, TARGET_PREAMBLE, TARGET_TRAILER, crc16_xmodem};
 

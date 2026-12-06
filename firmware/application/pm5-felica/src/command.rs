@@ -1,5 +1,8 @@
 //! FeliCa command and response numbers.
 
+/// Node code of the System node (U-MAN: the System node is represented by 0xFFFF).
+pub const SYSTEM_NODE_CODE: u16 = 0xFFFF;
+
 /// Polling request command.
 pub const CMD_POLLING: u8 = 0x00;
 /// Polling response command.

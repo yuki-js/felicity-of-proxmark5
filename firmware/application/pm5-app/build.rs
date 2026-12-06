@@ -50,91 +50,84 @@ fn generate(text: &str) -> String {
 
     for system in systems {
         let system_code = hex_u16(&system["code"]);
-        let areas = system["areas"].as_array().expect("areas array");
-        let services = system["services"].as_array().expect("services array");
+        let nodes = system["nodes"].as_array().expect("nodes array");
         assert!(
-            areas.len() <= 24,
-            "too many areas in system {system_code:04X}: {}",
-            areas.len()
-        );
-        assert!(
-            services.len() <= 24,
-            "too many services in system {system_code:04X}: {}",
-            services.len()
+            nodes.len() <= 40,
+            "too many nodes in system {system_code:04X}: {}",
+            nodes.len()
         );
 
         source.push_str("    {\n");
-        let system_key = optional_key_bytes(&system["key"]);
         source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
         writeln!(source, "            code: 0x{system_code:04X},").unwrap();
-        writeln!(
-            source,
-            "            key: hex!(\"{}\"),",
-            hex_string(&system_key)
-        )
-        .unwrap();
-        source.push_str("            areas: heapless::Vec::new(),\n");
-        source.push_str("            services: heapless::Vec::new(),\n");
+        source.push_str("            nodes: heapless::Vec::new(),\n");
         source.push_str("        };\n");
 
-        for area in areas {
-            let area_code = hex_u16(&area["code"]);
-            let end = hex_u16(&area["end"]);
-            let area_key = optional_key_bytes(&area["key"]);
-            writeln!(
-                source,
-                "        let _ = system.areas.push(pm5_felica::AreaProfile {{ code: 0x{area_code:04X}, end_service_code: 0x{end:04X}, key: hex!(\"{}\") }});",
-                hex_string(&area_key)
-            )
-            .unwrap();
-        }
-
-        for service in services {
-            let service_code = hex_u16(&service["code"]);
-            let attribute = service["attr"].as_str().map(parse_hex_u16).unwrap_or(0) as u8;
-            let key_version = service["key_version"]
-                .as_str()
-                .map(parse_hex_u16)
-                .unwrap_or(0xFFFF);
-            let blocks = service["blocks"].as_array().expect("blocks array");
-            assert!(
-                blocks.len() <= 16,
-                "too many blocks in service {service_code:04X}: {}",
-                blocks.len()
-            );
-
-            source.push_str("        {\n");
-            let service_key = optional_key_bytes(&service["key"]);
-            source.push_str("            let mut service = pm5_felica::ServiceProfile {\n");
-            writeln!(source, "                code: 0x{service_code:04X},").unwrap();
-            writeln!(source, "                attribute: 0x{attribute:02X},").unwrap();
-            writeln!(source, "                key_version: 0x{key_version:04X},").unwrap();
-            writeln!(
-                source,
-                "                key: hex!(\"{}\"),",
-                hex_string(&service_key)
-            )
-            .unwrap();
-            source.push_str("                blocks: heapless::Vec::new(),\n");
-            source.push_str("            };\n");
-
-            for block in blocks {
-                let bytes = hex_bytes(block);
-                assert_eq!(
-                    bytes.len(),
-                    16,
-                    "block must be 16 bytes in service {service_code:04X}"
-                );
-                writeln!(
-                    source,
-                    "            let _ = service.blocks.push(hex!(\"{}\"));",
-                    hex_string(&bytes)
-                )
-                .unwrap();
+        for node in nodes {
+            match node["type"].as_str().expect("node type") {
+                "system" => {
+                    let key_version = node["key_version"]
+                        .as_str()
+                        .map(parse_hex_u16)
+                        .unwrap_or(0x0001);
+                    let key = key_bytes(&node["key"]);
+                    source.push_str("        let _ = system.nodes.push(pm5_felica::NodeProfile::System {\n");
+                    writeln!(source, "            key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(source, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    source.push_str("        });\n");
+                }
+                "area" => {
+                    let code = hex_u16(&node["code"]);
+                    let end = hex_u16(&node["end"]);
+                    let key_version = node["key_version"]
+                        .as_str()
+                        .map(parse_hex_u16)
+                        .unwrap_or(0x0001);
+                    let key = key_bytes(&node["key"]);
+                    source.push_str("        let _ = system.nodes.push(pm5_felica::NodeProfile::Area {\n");
+                    writeln!(source, "            code: 0x{code:04X},").unwrap();
+                    writeln!(source, "            end_service_code: 0x{end:04X},").unwrap();
+                    writeln!(source, "            key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(source, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    source.push_str("        });\n");
+                }
+                "service" => {
+                    let code = hex_u16(&node["code"]);
+                    let attribute = node["attr"].as_str().map(parse_hex_u16).unwrap_or(0) as u8;
+                    let key_version = node["key_version"]
+                        .as_str()
+                        .map(parse_hex_u16)
+                        .unwrap_or(0xFFFF);
+                    let key = key_bytes(&node["key"]);
+                    let blocks = node["blocks"].as_array().expect("blocks array");
+                    assert!(
+                        blocks.len() <= 16,
+                        "too many blocks in service {code:04X}: {}",
+                        blocks.len()
+                    );
+                    source.push_str("        {\n");
+                    source.push_str("            let mut blocks: heapless::Vec<[u8; 16], 16> = heapless::Vec::new();\n");
+                    for block in blocks {
+                        let bytes = hex_bytes(block);
+                        assert_eq!(bytes.len(), 16, "block must be 16 bytes in service {code:04X}");
+                        writeln!(
+                            source,
+                            "            let _ = blocks.push(hex!(\"{}\"));",
+                            hex_string(&bytes)
+                        )
+                        .unwrap();
+                    }
+                    source.push_str("            let _ = system.nodes.push(pm5_felica::NodeProfile::Service {\n");
+                    writeln!(source, "                code: 0x{code:04X},").unwrap();
+                    writeln!(source, "                attribute: 0x{attribute:02X},").unwrap();
+                    writeln!(source, "                key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(source, "                key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    source.push_str("                blocks,\n");
+                    source.push_str("            });\n");
+                    source.push_str("        }\n");
+                }
+                other => panic!("unknown node type: {other}"),
             }
-
-            source.push_str("            let _ = system.services.push(service);\n");
-            source.push_str("        }\n");
         }
 
         source.push_str("        let _ = profile.systems.push(system);\n");
@@ -154,11 +147,8 @@ fn hex_bytes(value: &serde_json::Value) -> Vec<u8> {
         .collect()
 }
 
-fn optional_key_bytes(value: &serde_json::Value) -> [u8; 8] {
-    let Some(text) = value.as_str() else {
-        return [0u8; 8];
-    };
-    let bytes = hex_bytes(&serde_json::Value::String(text.to_string()));
+fn key_bytes(value: &serde_json::Value) -> [u8; 8] {
+    let bytes = hex_bytes(value);
     assert_eq!(bytes.len(), 8, "key must be 8 bytes");
     let mut out = [0u8; 8];
     out.copy_from_slice(&bytes);
