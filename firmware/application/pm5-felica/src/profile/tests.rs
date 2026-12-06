@@ -26,6 +26,7 @@ fn multi_system_round_trips() {
         nodes: Vec::new(),
     };
     let _ = system.nodes.push(NodeProfile::System {
+        code: crate::command::SYSTEM_NODE_CODE,
         key_version: 0x0001,
         key: [0u8; 8],
     });

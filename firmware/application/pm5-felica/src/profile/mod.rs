@@ -24,6 +24,8 @@ pub const BLOCK_SIZE: usize = 16;
 pub enum NodeProfile {
     /// The System node (node code 0xFFFF).
     System {
+        /// Node code. Always 0xFFFF for the System node.
+        code: u16,
         /// Key version reported by Request Service.
         key_version: u16,
         /// DES key. This is the root key for Authentication1 key derivation.
@@ -59,8 +61,9 @@ impl NodeProfile {
     /// Returns the node code.
     pub fn code(&self) -> u16 {
         match self {
-            NodeProfile::System { .. } => SYSTEM_NODE_CODE,
-            NodeProfile::Area { code, .. } | NodeProfile::Service { code, .. } => *code,
+            NodeProfile::System { code, .. }
+            | NodeProfile::Area { code, .. }
+            | NodeProfile::Service { code, .. } => *code,
         }
     }
 
@@ -236,6 +239,7 @@ impl CardProfile {
             nodes: Vec::new(),
         };
         let _ = system.nodes.push(NodeProfile::System {
+            code: SYSTEM_NODE_CODE,
             key_version: 0x0001,
             key: [0u8; 8],
         });

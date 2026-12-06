@@ -208,6 +208,7 @@ mod tests {
             nodes: Vec::new(),
         };
         let _ = system.nodes.push(NodeProfile::System {
+            code: crate::command::SYSTEM_NODE_CODE,
             key_version: 0x0001,
             key: hex!("0011223344556677"),
         });

@@ -66,12 +66,18 @@ fn generate(text: &str) -> String {
         for node in nodes {
             match node["type"].as_str().expect("node type") {
                 "system" => {
+                    let code = node["code"]
+                        .as_str()
+                        .map(parse_hex_u16)
+                        .unwrap_or(0xFFFF);
+                    assert_eq!(code, 0xFFFF, "system node code must be 0xFFFF");
                     let key_version = node["key_version"]
                         .as_str()
                         .map(parse_hex_u16)
                         .unwrap_or(0x0001);
                     let key = key_bytes(&node["key"]);
                     source.push_str("        let _ = system.nodes.push(pm5_felica::NodeProfile::System {\n");
+                    writeln!(source, "            code: 0x{code:04X},").unwrap();
                     writeln!(source, "            key_version: 0x{key_version:04X},").unwrap();
                     writeln!(source, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
                     source.push_str("        });\n");

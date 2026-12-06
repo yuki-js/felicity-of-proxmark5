@@ -18,6 +18,7 @@ pub(crate) fn test_profile() -> CardProfile {
         nodes: Vec::new(),
     };
     let _ = system.nodes.push(NodeProfile::System {
+        code: pm5_felica::SYSTEM_NODE_CODE,
         key_version: 0x0001,
         key: [0u8; 8],
     });
