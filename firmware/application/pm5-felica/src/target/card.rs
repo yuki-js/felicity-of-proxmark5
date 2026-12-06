@@ -235,20 +235,25 @@ pub fn search_service_code_response_for(
     }
 
     let index = u16::from_le_bytes([payload[9], payload[10]]) as usize;
-    for (pos, node) in system.nodes.iter().enumerate() {
-        if pos != index {
-            continue;
-        }
+    let mut pos = 0usize;
+    for node in &system.nodes {
         match node {
+            crate::profile::Node::System(_) => continue,
             crate::profile::Node::Area(a) => {
-                let mut data = [0u8; 4];
-                data[0..2].copy_from_slice(&a.area_code.to_le_bytes());
-                data[2..4].copy_from_slice(&a.end_service_code.to_le_bytes());
-                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+                if pos == index {
+                    let mut data = [0u8; 4];
+                    data[0..2].copy_from_slice(&a.area_code.to_le_bytes());
+                    data[2..4].copy_from_slice(&a.end_service_code.to_le_bytes());
+                    return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+                }
+                pos += 1;
             }
             crate::profile::Node::Service(s) => {
-                let data = s.service_code.to_le_bytes();
-                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+                if pos == index {
+                    let data = s.service_code.to_le_bytes();
+                    return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+                }
+                pos += 1;
             }
         }
     }

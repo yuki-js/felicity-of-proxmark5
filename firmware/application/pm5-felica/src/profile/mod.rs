@@ -15,12 +15,21 @@ use crate::command::SYSTEM_NODE_CODE;
 
 /// Number of Systems in a profile.
 pub const MAX_SYSTEMS: usize = 2;
-/// Number of Area/Service nodes in a System.
+/// Number of nodes in a System (including the System node).
 pub const MAX_NODES: usize = 64;
 /// Number of Blocks in a Service.
 pub const MAX_BLOCKS: usize = 16;
 /// Block size in bytes.
 pub const BLOCK_SIZE: usize = 16;
+
+/// The System node (node code 0xFFFF).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemNode {
+    /// Key version reported by Request Service.
+    pub key_version: u16,
+    /// DES key. Root key for Authentication1 key derivation.
+    pub key: [u8; 8],
+}
 
 /// An Area node.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,9 +66,11 @@ impl ServiceNode {
     }
 }
 
-/// A file-system node below the System node (Area or Service).
+/// A file-system node.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Node {
+    /// The System node (0xFFFF).
+    System(SystemNode),
     /// An Area node.
     Area(AreaNode),
     /// A Service node.
@@ -70,6 +81,7 @@ impl Node {
     /// Returns the node code.
     pub fn code(&self) -> u16 {
         match self {
+            Node::System(_) => SYSTEM_NODE_CODE,
             Node::Area(a) => a.area_code,
             Node::Service(s) => s.service_code,
         }
@@ -78,6 +90,7 @@ impl Node {
     /// Returns the key version reported by Request Service.
     pub fn key_version(&self) -> u16 {
         match self {
+            Node::System(n) => n.key_version,
             Node::Area(a) => a.key_version,
             Node::Service(s) => s.key_version,
         }
@@ -89,18 +102,22 @@ impl Node {
 pub struct SystemProfile {
     /// System Code.
     pub system_code: u16,
-    /// System node (0xFFFF) key version.
-    pub system_key_version: u16,
-    /// System node (0xFFFF) DES key. Root key for Authentication1 key derivation.
-    pub system_key: [u8; 8],
-    /// Area and Service nodes in file-system order.
+    /// Nodes in this System, including the System node (0xFFFF).
     pub nodes: Vec<Node, MAX_NODES>,
 }
 
 impl SystemProfile {
+    /// Returns the System node (0xFFFF).
+    pub fn system_node(&self) -> Option<&SystemNode> {
+        self.nodes.iter().find_map(|n| match n {
+            Node::System(s) => Some(s),
+            _ => None,
+        })
+    }
+
     /// Returns the DES key of the System node (0xFFFF).
     pub fn system_node_key(&self) -> Option<&[u8; 8]> {
-        Some(&self.system_key)
+        self.system_node().map(|n| &n.key)
     }
 
     /// Looks up a Service node by its full Service Code.
@@ -121,9 +138,6 @@ impl SystemProfile {
 
     /// Returns the key version for a node code known by this system.
     pub fn node_key_version(&self, node_code: u16) -> Option<u16> {
-        if node_code == SYSTEM_NODE_CODE {
-            return Some(self.system_key_version);
-        }
         self.nodes.iter().find(|n| n.code() == node_code).map(Node::key_version)
     }
 }
@@ -162,10 +176,12 @@ impl CardProfile {
     pub fn target() -> Self {
         let mut system = SystemProfile {
             system_code: crate::target::TARGET_SYSTEM_CODE,
-            system_key_version: 0x0001,
-            system_key: [0u8; 8],
             nodes: Vec::new(),
         };
+        let _ = system.nodes.push(Node::System(SystemNode {
+            key_version: 0x0001,
+            key: [0u8; 8],
+        }));
         let _ = system.nodes.push(Node::Area(AreaNode {
             area_code: 0x0000,
             end_service_code: 0xFFFE,

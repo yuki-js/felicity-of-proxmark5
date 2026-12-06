@@ -52,8 +52,6 @@ fn generate(text: &str) -> String {
         let system_code = hex_u16(&system["code"]);
         let nodes = system["nodes"].as_array().expect("nodes array");
 
-        let mut system_key_version: u16 = 0x0001;
-        let mut system_key: Vec<u8> = vec![0u8; 8];
         let mut node_lines = String::new();
         let mut node_count = 0usize;
 
@@ -62,8 +60,13 @@ fn generate(text: &str) -> String {
                 "system" => {
                     let code = node["code"].as_str().map(parse_hex_u16).unwrap_or(0xFFFF);
                     assert_eq!(code, 0xFFFF, "system node code must be 0xFFFF");
-                    system_key_version = node["key_version"].as_str().map(parse_hex_u16).unwrap_or(0x0001);
-                    system_key = key_bytes(&node["key"]);
+                    let key_version = node["key_version"].as_str().map(parse_hex_u16).unwrap_or(0x0001);
+                    let key = key_bytes(&node["key"]);
+                    node_lines.push_str("        let _ = system.nodes.push(pm5_felica::Node::System(pm5_felica::SystemNode {\n");
+                    writeln!(node_lines, "            key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(node_lines, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    node_lines.push_str("        }));\n");
+                    node_count += 1;
                 }
                 "area" => {
                     let code = hex_u16(&node["code"]);
@@ -110,8 +113,6 @@ fn generate(text: &str) -> String {
         source.push_str("    {\n");
         source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
         writeln!(source, "            system_code: 0x{system_code:04X},").unwrap();
-        writeln!(source, "            system_key_version: 0x{system_key_version:04X},").unwrap();
-        writeln!(source, "            system_key: hex!(\"{}\"),", hex_string(&system_key)).unwrap();
         source.push_str("            nodes: heapless::Vec::new(),\n");
         source.push_str("        };\n");
         source.push_str(&node_lines);

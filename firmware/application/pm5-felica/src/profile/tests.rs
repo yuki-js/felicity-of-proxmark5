@@ -23,10 +23,12 @@ fn multi_system_round_trips() {
     let mut profile = CardProfile::target();
     let mut system = SystemProfile {
         system_code: 0xFE00,
-        system_key_version: 0x0001,
-        system_key: [0u8; 8],
         nodes: Vec::new(),
     };
+    let _ = system.nodes.push(Node::System(SystemNode {
+        key_version: 0x0001,
+        key: [0u8; 8],
+    }));
     let _ = system.nodes.push(Node::Area(AreaNode {
         area_code: 0x0000,
         end_service_code: 0xFFFE,

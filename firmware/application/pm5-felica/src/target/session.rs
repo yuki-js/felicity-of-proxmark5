@@ -191,7 +191,7 @@ mod tests {
         CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
         RES_AUTHENTICATION2, RES_READ,
     };
-    use crate::profile::{AreaNode, Node, PROFILE_VERSION, ServiceNode, SystemProfile};
+    use crate::profile::{AreaNode, Node, PROFILE_VERSION, ServiceNode, SystemNode, SystemProfile};
     use crate::secure::des::{
         calculate_command_mac_des, check_packet_mac_des, decrypt_3des_block,
         decrypt_des_cbc_zero_iv_into, encrypt_3des_block, encrypt_des_block,
@@ -205,10 +205,12 @@ mod tests {
     fn keyed_profile() -> CardProfile {
         let mut system = SystemProfile {
             system_code: 0x1234,
-            system_key_version: 0x0001,
-            system_key: hex!("0011223344556677"),
             nodes: Vec::new(),
         };
+        let _ = system.nodes.push(Node::System(SystemNode {
+            key_version: 0x0001,
+            key: hex!("0011223344556677"),
+        }));
         let _ = system.nodes.push(Node::Area(AreaNode {
             area_code: 0x0000,
             end_service_code: 0xFFFE,

@@ -6,7 +6,7 @@
 
 use heapless::Vec;
 use hex_literal::hex;
-use pm5_felica::{AreaNode, CardProfile, Node, PROFILE_VERSION, ServiceNode, SystemProfile};
+use pm5_felica::{AreaNode, CardProfile, Node, PROFILE_VERSION, ServiceNode, SystemNode, SystemProfile};
 
 include!(concat!(env!("OUT_DIR"), "/student_card.rs"));
 
@@ -15,10 +15,12 @@ include!(concat!(env!("OUT_DIR"), "/student_card.rs"));
 pub(crate) fn test_profile() -> CardProfile {
     let mut system = SystemProfile {
         system_code: 0x0123,
-        system_key_version: 0x0001,
-        system_key: [0u8; 8],
         nodes: Vec::new(),
     };
+    let _ = system.nodes.push(Node::System(pm5_felica::SystemNode {
+        key_version: 0x0001,
+        key: [0u8; 8],
+    }));
     let _ = system.nodes.push(Node::Area(AreaNode {
         area_code: 0x0000,
         end_service_code: 0xFFFE,
