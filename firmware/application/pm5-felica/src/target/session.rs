@@ -8,12 +8,14 @@ use super::authentication::{
 };
 use super::card::{
     read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for,
+    request_service_response_for, request_system_code_response_for,
+    search_service_code_response_for, write_without_encryption_response_for,
 };
 use super::read::read_response_for;
 use crate::command::{
     CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_POLLING, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
-    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
+    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE,
+    CMD_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::MAX_FRAME;
 use crate::profile::CardProfile;
@@ -128,6 +130,18 @@ impl TargetSession {
                 ),
                 CMD_READ_WITHOUT_ENCRYPTION => (
                     read_without_encryption_response_for(frame, &self.profile, system)?,
+                    false,
+                ),
+                CMD_REQUEST_SYSTEM_CODE => (
+                    request_system_code_response_for(frame, &self.profile)?,
+                    false,
+                ),
+                CMD_SEARCH_SERVICE_CODE => (
+                    search_service_code_response_for(frame, &self.profile, system)?,
+                    false,
+                ),
+                CMD_WRITE_WITHOUT_ENCRYPTION => (
+                    write_without_encryption_response_for(frame, &mut self.profile, system_code)?,
                     false,
                 ),
                 CMD_AUTHENTICATION1 => {
