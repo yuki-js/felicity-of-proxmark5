@@ -22,24 +22,22 @@ fn stored_profile_round_trips() {
 fn multi_system_round_trips() {
     let mut profile = CardProfile::target();
     let mut system = SystemProfile {
-        code: 0xFE00,
-        nodes: Vec::new(),
+        system_code: 0xFE00,
+        system_key_version: 0x0001,
+        system_key: [0u8; 8],
+        areas: Vec::new(),
+        services: Vec::new(),
     };
-    let _ = system.nodes.push(NodeProfile::System {
-        code: crate::command::SYSTEM_NODE_CODE,
-        key_version: 0x0001,
-        key: [0u8; 8],
-    });
-    let _ = system.nodes.push(NodeProfile::Area {
-        code: 0x0000,
+    let _ = system.areas.push(AreaProfile {
+        area_code: 0x0000,
         end_service_code: 0xFFFE,
         key_version: 0x0001,
         key: [0u8; 8],
     });
     let mut blocks = Vec::new();
     let _ = blocks.push([0xAA; BLOCK_SIZE]);
-    let _ = system.nodes.push(NodeProfile::Service {
-        code: 0x1A8B,
+    let _ = system.services.push(ServiceProfile {
+        service_code: 0x1A8B,
         attribute: 0x0B,
         key_version: 0x0000,
         key: [0u8; 8],

@@ -90,12 +90,12 @@ impl TargetSession {
                     None
                 }
             });
-            self.active_system = selected.map(|system| system.code);
+            self.active_system = selected.map(|system| system.system_code);
 
             let system = selected?;
             let request_code = *frame.get(6)?;
             let response_system = if request_code == 0x01 {
-                system.code
+                system.system_code
             } else {
                 system_code
             };
@@ -191,7 +191,7 @@ mod tests {
         CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
         RES_AUTHENTICATION2, RES_READ,
     };
-    use crate::profile::{NodeProfile, PROFILE_VERSION, SystemProfile};
+    use crate::profile::{AreaProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
     use crate::secure::des::{
         calculate_command_mac_des, check_packet_mac_des, decrypt_3des_block,
         decrypt_des_cbc_zero_iv_into, encrypt_3des_block, encrypt_des_block,
@@ -204,16 +204,14 @@ mod tests {
 
     fn keyed_profile() -> CardProfile {
         let mut system = SystemProfile {
-            code: 0x1234,
-            nodes: Vec::new(),
+            system_code: 0x1234,
+            system_key_version: 0x0001,
+            system_key: hex!("0011223344556677"),
+            areas: Vec::new(),
+            services: Vec::new(),
         };
-        let _ = system.nodes.push(NodeProfile::System {
-            code: crate::command::SYSTEM_NODE_CODE,
-            key_version: 0x0001,
-            key: hex!("0011223344556677"),
-        });
-        let _ = system.nodes.push(NodeProfile::Area {
-            code: 0x0000,
+        let _ = system.areas.push(AreaProfile {
+            area_code: 0x0000,
             end_service_code: 0xFFFE,
             key_version: 0x0001,
             key: hex!("8899AABBCCDDEEFF"),
@@ -221,8 +219,8 @@ mod tests {
         let mut blocks = Vec::new();
         let _ = blocks.push(hex!("000102030405060708090a0b0c0d0e0f"));
         let _ = blocks.push(hex!("101112131415161718191a1b1c1d1e1f"));
-        let _ = system.nodes.push(NodeProfile::Service {
-            code: 0x000B,
+        let _ = system.services.push(ServiceProfile {
+            service_code: 0x000B,
             attribute: 0x0B,
             key_version: 0x0001,
             key: hex!("FFEEDDCCBBAA9988"),
@@ -252,8 +250,8 @@ mod tests {
         let system = profile.system(0x1234).unwrap();
         let (group, user) = generate_service_keys_des(
             system.system_node_key().unwrap(),
-            &[*system.area(0x0000).unwrap().key],
-            &[*system.service(0x000B).unwrap().key],
+            &[system.area(0x0000).unwrap().key],
+            &[system.service(0x000B).unwrap().key],
         );
         let mut l = [0u8; 8];
         for i in 0..8 {
@@ -322,11 +320,9 @@ mod tests {
     fn read_without_encryption_rejected_for_keyed_service() {
         let mut profile = keyed_profile();
         // make service keyed
-        for node in &mut profile.systems[0].nodes {
-            if let NodeProfile::Service { code, attribute, .. } = node {
-                if *code == 0x000B {
-                    *attribute = 0x0A; // auth required, read-only
-                }
+        for service in &mut profile.systems[0].services {
+            if service.service_code == 0x000B {
+                service.attribute = 0x0A; // auth required, read-only
             }
         }
         let mut session = TargetSession::new(profile.clone());

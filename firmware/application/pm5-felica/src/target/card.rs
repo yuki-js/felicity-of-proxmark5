@@ -216,7 +216,7 @@ pub fn request_system_code_response_for(
     let mut data = [0u8; 1 + 2 * MAX_SYSTEMS];
     data[0] = count as u8;
     for (index, system) in profile.systems.iter().enumerate() {
-        let bytes = system.code.to_be_bytes();
+        let bytes = system.system_code.to_be_bytes();
         data[1 + index * 2] = bytes[0];
         data[2 + index * 2] = bytes[1];
     }
@@ -235,27 +235,22 @@ pub fn search_service_code_response_for(
     }
 
     let index = u16::from_le_bytes([payload[9], payload[10]]) as usize;
-    for (pos, node) in system.searchable_nodes().enumerate() {
-        if pos != index {
-            continue;
+    let mut pos = 0usize;
+    for area in &system.areas {
+        if pos == index {
+            let mut data = [0u8; 4];
+            data[0..2].copy_from_slice(&area.area_code.to_le_bytes());
+            data[2..4].copy_from_slice(&area.end_service_code.to_le_bytes());
+            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
         }
-        match node {
-            crate::profile::NodeProfile::Area {
-                code,
-                end_service_code,
-                ..
-            } => {
-                let mut data = [0u8; 4];
-                data[0..2].copy_from_slice(&code.to_le_bytes());
-                data[2..4].copy_from_slice(&end_service_code.to_le_bytes());
-                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
-            }
-            crate::profile::NodeProfile::Service { code, .. } => {
-                let data = code.to_le_bytes();
-                return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
-            }
-            crate::profile::NodeProfile::System { .. } => {}
+        pos += 1;
+    }
+    for service in &system.services {
+        if pos == index {
+            let data = service.service_code.to_le_bytes();
+            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
         }
+        pos += 1;
     }
 
     target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &[0xFF, 0xFF])
@@ -379,15 +374,14 @@ pub fn write_without_encryption_response_for(
     let system = profile
         .systems
         .iter_mut()
-        .find(|s| s.code == system_code)?;
+        .find(|s| s.system_code == system_code)?;
     for (i, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let service_code = services[service_order];
-        let blocks_vec = system.nodes.iter_mut().find_map(|node| match node {
-            crate::profile::NodeProfile::Service { code, blocks, .. } if *code == service_code => {
-                Some(blocks)
-            }
-            _ => None,
-        })?;
+        let blocks_vec = system
+            .services
+            .iter_mut()
+            .find(|service| service.service_code == service_code)
+            .map(|service| &mut service.blocks)?;
         let offset = cursor + BLOCK_SIZE * i;
         let dst = blocks_vec.get_mut(block_number as usize)?;
         dst.copy_from_slice(&payload[offset..offset + BLOCK_SIZE]);

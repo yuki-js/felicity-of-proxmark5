@@ -54,9 +54,9 @@ pub use read_without_encryption::{
     read_without_encryption_request,
 };
 pub use profile::{
-    AreaNodeRef, BLOCK_SIZE, CardProfile, MAX_BLOCKS, MAX_NODES, MAX_SYSTEMS, NodeProfile,
-    PROFILE_MAGIC, PROFILE_VERSION, ServiceNodeRef, StoreError, SystemProfile, decode_stored,
-    encode_stored,
+    decode_stored, encode_stored, AreaProfile, CardProfile, ServiceProfile, StoreError,
+    SystemProfile, BLOCK_SIZE, MAX_AREAS, MAX_BLOCKS, MAX_SERVICES, MAX_SYSTEMS, PROFILE_MAGIC,
+    PROFILE_VERSION,
 };
 pub use target::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,

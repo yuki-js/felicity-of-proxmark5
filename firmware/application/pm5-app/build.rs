@@ -51,36 +51,24 @@ fn generate(text: &str) -> String {
     for system in systems {
         let system_code = hex_u16(&system["code"]);
         let nodes = system["nodes"].as_array().expect("nodes array");
-        assert!(
-            nodes.len() <= 40,
-            "too many nodes in system {system_code:04X}: {}",
-            nodes.len()
-        );
 
-        source.push_str("    {\n");
-        source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
-        writeln!(source, "            code: 0x{system_code:04X},").unwrap();
-        source.push_str("            nodes: heapless::Vec::new(),\n");
-        source.push_str("        };\n");
+        let mut system_key_version: u16 = 0x0001;
+        let mut system_key: Vec<u8> = vec![0u8; 8];
+        let mut area_lines = String::new();
+        let mut service_lines = String::new();
+        let mut area_count = 0usize;
+        let mut service_count = 0usize;
 
         for node in nodes {
             match node["type"].as_str().expect("node type") {
                 "system" => {
-                    let code = node["code"]
-                        .as_str()
-                        .map(parse_hex_u16)
-                        .unwrap_or(0xFFFF);
+                    let code = node["code"].as_str().map(parse_hex_u16).unwrap_or(0xFFFF);
                     assert_eq!(code, 0xFFFF, "system node code must be 0xFFFF");
-                    let key_version = node["key_version"]
+                    system_key_version = node["key_version"]
                         .as_str()
                         .map(parse_hex_u16)
                         .unwrap_or(0x0001);
-                    let key = key_bytes(&node["key"]);
-                    source.push_str("        let _ = system.nodes.push(pm5_felica::NodeProfile::System {\n");
-                    writeln!(source, "            code: 0x{code:04X},").unwrap();
-                    writeln!(source, "            key_version: 0x{key_version:04X},").unwrap();
-                    writeln!(source, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
-                    source.push_str("        });\n");
+                    system_key = key_bytes(&node["key"]);
                 }
                 "area" => {
                     let code = hex_u16(&node["code"]);
@@ -90,12 +78,13 @@ fn generate(text: &str) -> String {
                         .map(parse_hex_u16)
                         .unwrap_or(0x0001);
                     let key = key_bytes(&node["key"]);
-                    source.push_str("        let _ = system.nodes.push(pm5_felica::NodeProfile::Area {\n");
-                    writeln!(source, "            code: 0x{code:04X},").unwrap();
-                    writeln!(source, "            end_service_code: 0x{end:04X},").unwrap();
-                    writeln!(source, "            key_version: 0x{key_version:04X},").unwrap();
-                    writeln!(source, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
-                    source.push_str("        });\n");
+                    area_lines.push_str("        let _ = system.areas.push(pm5_felica::AreaProfile {\n");
+                    writeln!(area_lines, "            area_code: 0x{code:04X},").unwrap();
+                    writeln!(area_lines, "            end_service_code: 0x{end:04X},").unwrap();
+                    writeln!(area_lines, "            key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(area_lines, "            key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    area_lines.push_str("        });\n");
+                    area_count += 1;
                 }
                 "service" => {
                     let code = hex_u16(&node["code"]);
@@ -111,74 +100,120 @@ fn generate(text: &str) -> String {
                         "too many blocks in service {code:04X}: {}",
                         blocks.len()
                     );
-                    source.push_str("        {\n");
-                    source.push_str("            let mut blocks: heapless::Vec<[u8; 16], 16> = heapless::Vec::new();\n");
+                    service_lines.push_str("        {\n");
+                    service_lines.push_str(
+                        "            let mut blocks: heapless::Vec<[u8; 16], 16> = heapless::Vec::new();\n",
+                    );
                     for block in blocks {
                         let bytes = hex_bytes(block);
-                        assert_eq!(bytes.len(), 16, "block must be 16 bytes in service {code:04X}");
+                        assert_eq!(
+                            bytes.len(),
+                            16,
+                            "block must be 16 bytes in service {code:04X}"
+                        );
                         writeln!(
-                            source,
+                            service_lines,
                             "            let _ = blocks.push(hex!(\"{}\"));",
                             hex_string(&bytes)
                         )
                         .unwrap();
                     }
-                    source.push_str("            let _ = system.nodes.push(pm5_felica::NodeProfile::Service {\n");
-                    writeln!(source, "                code: 0x{code:04X},").unwrap();
-                    writeln!(source, "                attribute: 0x{attribute:02X},").unwrap();
-                    writeln!(source, "                key_version: 0x{key_version:04X},").unwrap();
-                    writeln!(source, "                key: hex!(\"{}\"),", hex_string(&key)).unwrap();
-                    source.push_str("                blocks,\n");
-                    source.push_str("            });\n");
-                    source.push_str("        }\n");
+                    service_lines.push_str(
+                        "            let _ = system.services.push(pm5_felica::ServiceProfile {\n",
+                    );
+                    writeln!(service_lines, "                service_code: 0x{code:04X},").unwrap();
+                    writeln!(service_lines, "                attribute: 0x{attribute:02X},").unwrap();
+                    writeln!(service_lines, "                key_version: 0x{key_version:04X},").unwrap();
+                    writeln!(service_lines, "                key: hex!(\"{}\"),", hex_string(&key)).unwrap();
+                    service_lines.push_str("                blocks,\n");
+                    service_lines.push_str("            });\n");
+                    service_lines.push_str("        }\n");
+                    service_count += 1;
                 }
                 other => panic!("unknown node type: {other}"),
             }
         }
+        assert!(
+            area_count <= 32,
+            "too many areas in system {system_code:04X}: {area_count}"
+        );
+        assert!(
+            service_count <= 32,
+            "too many services in system {system_code:04X}: {service_count}"
+        );
 
+        source.push_str("    {\n");
+        source.push_str("        let mut system = pm5_felica::SystemProfile {\n");
+        writeln!(source, "            system_code: 0x{system_code:04X},").unwrap();
+        writeln!(source, "            system_key_version: 0x{system_key_version:04X},").unwrap();
+        writeln!(source, "            system_key: hex!(\"{}\"),", hex_string(&system_key)).unwrap();
+        source.push_str("            areas: heapless::Vec::new(),\n");
+        source.push_str("            services: heapless::Vec::new(),\n");
+        source.push_str("        };\n");
+        source.push_str(&area_lines);
+        source.push_str(&service_lines);
         source.push_str("        let _ = profile.systems.push(system);\n");
         source.push_str("    }\n");
     }
 
-    source.push_str("    profile\n}\n");
+    source.push_str("    profile\n");
+    source.push_str("}\n");
     source
 }
 
 fn hex_bytes(value: &serde_json::Value) -> Vec<u8> {
-    let text = strip_hex_prefix(value.as_str().expect("hex string"));
-    assert!(text.len() % 2 == 0, "odd hex length: {text}");
-    (0..text.len())
-        .step_by(2)
-        .map(|index| u8::from_str_radix(&text[index..index + 2], 16).expect("hex byte"))
+    if let Some(s) = value.as_str() {
+        return decode_hex(s);
+    }
+    let arr = value.as_array().expect("hex bytes array/string");
+    arr.iter()
+        .map(|v| u8::try_from(v.as_u64().expect("byte")).expect("byte fits u8"))
         .collect()
 }
 
-fn key_bytes(value: &serde_json::Value) -> [u8; 8] {
+fn hex_u16(value: &serde_json::Value) -> u16 {
+    if let Some(s) = value.as_str() {
+        return parse_hex_u16(s);
+    }
+    u16::try_from(value.as_u64().expect("u16")).expect("u16")
+}
+
+fn key_bytes(value: &serde_json::Value) -> Vec<u8> {
+    if value.is_null() {
+        return vec![0u8; 8];
+    }
     let bytes = hex_bytes(value);
-    assert_eq!(bytes.len(), 8, "key must be 8 bytes");
-    let mut out = [0u8; 8];
-    out.copy_from_slice(&bytes);
+    assert_eq!(bytes.len(), 8, "DES key must be 8 bytes");
+    bytes
+}
+
+fn parse_hex_u16(s: &str) -> u16 {
+    let s = s.trim().trim_start_matches("0x").trim_start_matches("0X");
+    u16::from_str_radix(s, 16).expect("hex u16")
+}
+
+fn decode_hex(s: &str) -> Vec<u8> {
+    let mut s = s.trim().to_string();
+    if s.starts_with("0x") || s.starts_with("0X") {
+        s = s[2..].to_string();
+    }
+    if s.len() % 2 != 0 {
+        s.insert(0, '0');
+    }
+    let mut out = Vec::with_capacity(s.len() / 2);
+    let bytes = s.as_bytes();
+    for i in (0..bytes.len()).step_by(2) {
+        let b = u8::from_str_radix(std::str::from_utf8(&bytes[i..i + 2]).unwrap(), 16)
+            .expect("hex byte");
+        out.push(b);
+    }
     out
 }
 
-fn hex_u16(value: &serde_json::Value) -> u16 {
-    parse_hex_u16(value.as_str().expect("hex string"))
-}
-
-fn parse_hex_u16(text: &str) -> u16 {
-    u16::from_str_radix(strip_hex_prefix(text), 16).expect("hex u16")
-}
-
-fn strip_hex_prefix(text: &str) -> &str {
-    text.strip_prefix("0x")
-        .or_else(|| text.strip_prefix("0X"))
-        .unwrap_or(text)
-}
-
 fn hex_string(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(s, "{b:02X}");
+    }
+    s
 }
