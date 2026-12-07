@@ -26,6 +26,7 @@ pub(crate) fn test_profile() -> CardProfile {
         pmm: hex!("00 01 ff ff ff ff ff ff"),
         nodes: Vec::new(),
         blocks: Vec::new(),
+        system_status: None,
     };
 
     for block in [
@@ -54,5 +55,7 @@ pub(crate) fn test_profile() -> CardProfile {
         slot_offset: 0,
         pwm: 0x0400,
         systems,
+        product_information: None,
+        specification_version: None,
     }
 }

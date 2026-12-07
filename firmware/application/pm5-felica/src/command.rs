@@ -40,6 +40,18 @@ pub const RES_AUTHENTICATION2: u8 = 0x13;
 pub const CMD_READ: u8 = 0x14;
 /// Read response (DES secure messaging).
 pub const RES_READ: u8 = 0x15;
+/// Get System Status command.
+pub const CMD_GET_SYSTEM_STATUS: u8 = 0x38;
+/// Get System Status response.
+pub const RES_GET_SYSTEM_STATUS: u8 = 0x39;
+/// Request Product Information command.
+pub const CMD_REQUEST_PRODUCT_INFORMATION: u8 = 0x3A;
+/// Request Product Information response.
+pub const RES_REQUEST_PRODUCT_INFORMATION: u8 = 0x3B;
+/// Request Specification Version command.
+pub const CMD_REQUEST_SPECIFICATION_VERSION: u8 = 0x3C;
+/// Request Specification Version response.
+pub const RES_REQUEST_SPECIFICATION_VERSION: u8 = 0x3D;
 /// Reset Mode command.
 pub const CMD_RESET_MODE: u8 = 0x3E;
 /// Reset Mode response.

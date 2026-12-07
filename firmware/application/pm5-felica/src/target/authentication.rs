@@ -220,6 +220,7 @@ mod tests {
             pmm: hex!("0001ffffffffffff"),
             nodes: Vec::new(),
             blocks: Vec::new(),
+            system_status: None,
         };
         let _ = system.nodes.push(
             NodeEntry::from_code(0x0000, hex!("8899AABBCCDDEEFF"), 0x0001, 0xFFFE, 0, 0).unwrap(),
@@ -245,6 +246,8 @@ mod tests {
             slot_offset: 0,
             pwm: 0x0400,
             systems,
+            product_information: None,
+            specification_version: None,
         }
     }
 

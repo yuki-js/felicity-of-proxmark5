@@ -36,6 +36,7 @@ fn encode_profile(text: &str) -> Vec<u8> {
             pmm: hex_array8(&system["pmm"]),
             nodes: Default::default(),
             blocks: Default::default(),
+            system_status: optional_system_status(system.get("system_status")),
         };
 
         let nodes = system["nodes"].as_array().expect("nodes array");
@@ -82,6 +83,8 @@ fn encode_profile(text: &str) -> Vec<u8> {
         slot_offset: 0,
         pwm: 0x0400,
         systems: profile_systems,
+        product_information: optional_fixed_bytes(root.get("product_information")),
+        specification_version: optional_fixed_bytes(root.get("specification_version")),
     };
 
     let mut buffer = vec![0u8; 0x2_0000];
@@ -106,6 +109,28 @@ fn hex_bytes(value: &serde_json::Value) -> Vec<u8> {
         .step_by(2)
         .map(|index| u8::from_str_radix(&text[index..index + 2], 16).expect("hex byte"))
         .collect()
+}
+
+fn optional_fixed_bytes<const N: usize>(
+    value: Option<&serde_json::Value>,
+) -> Option<heapless::Vec<u8, N>> {
+    let value = value?;
+    let bytes = hex_bytes(value);
+    let mut out = heapless::Vec::new();
+    out.extend_from_slice(&bytes)
+        .expect("extended information field too long");
+    Some(out)
+}
+
+fn optional_system_status(value: Option<&serde_json::Value>) -> Option<pm5_felica::SystemStatus> {
+    let value = value?;
+    let flag = hex_bytes(&value["flag"]);
+    assert_eq!(flag.len(), 1, "system_status flag must be one byte");
+    Some(pm5_felica::SystemStatus {
+        flag: flag[0],
+        data: optional_fixed_bytes(Some(&value["data"]))
+            .expect("system_status data"),
+    })
 }
 
 fn optional_key_bytes(value: &serde_json::Value) -> [u8; 8] {

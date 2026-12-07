@@ -4,15 +4,18 @@
 //! constants, so the emulator can serve the default card data.
 
 use crate::command::{
-    CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
+    CMD_GET_SYSTEM_STATUS, CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_PRODUCT_INFORMATION,
+    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SPECIFICATION_VERSION,
     CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE, CMD_SEARCH_SERVICE_CODE,
-    CMD_WRITE_WITHOUT_ENCRYPTION, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE,
-    RES_REQUEST_SERVICE, RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE, RES_SEARCH_SERVICE_CODE,
-    RES_WRITE_WITHOUT_ENCRYPTION,
+    CMD_WRITE_WITHOUT_ENCRYPTION, RES_GET_SYSTEM_STATUS, RES_READ_WITHOUT_ENCRYPTION,
+    RES_REQUEST_PRODUCT_INFORMATION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
+    RES_REQUEST_SPECIFICATION_VERSION, RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE,
+    RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::{MAX_FRAME, request_payload, target_frame};
 use crate::profile::{
-    BLOCK_SIZE, CardProfile, MAX_SYSTEMS, NO_KEY_VERSION, NodeKind, SYSTEM_NODE_CODE, SystemProfile,
+    BLOCK_SIZE, CardProfile, MAX_PRODUCT_INFORMATION, MAX_SPECIFICATION_VERSION, MAX_SYSTEMS,
+    MAX_SYSTEM_STATUS_DATA, NO_KEY_VERSION, NodeKind, SYSTEM_NODE_CODE, SystemProfile,
 };
 use crate::target::read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
@@ -85,6 +88,108 @@ pub fn reset_mode_response_for(
     }
 
     target_frame(&system.idm, RES_RESET_MODE, &[0x00, 0x00])
+}
+
+/// Builds the response to a Get System Status command from the profile.
+///
+/// The two reserved request bytes are ignored, as a card accepts any value
+/// there. A System without stored status information draws no response.
+pub fn get_system_status_response_for(
+    request: &[u8],
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    let payload = request_payload(request, CMD_GET_SYSTEM_STATUS)?;
+    if payload.len() != 11 || payload[1..9] != system.idm {
+        return None;
+    }
+
+    let status = system.system_status.as_ref()?;
+    let mut data = [0u8; 4 + MAX_SYSTEM_STATUS_DATA];
+    data[0] = STATUS_FLAG1_OK;
+    data[1] = STATUS_FLAG2_OK;
+    data[2] = status.flag;
+    data[3] = status.data.len() as u8;
+    data[4..4 + status.data.len()].copy_from_slice(&status.data);
+    target_frame(
+        &system.idm,
+        RES_GET_SYSTEM_STATUS,
+        &data[..4 + status.data.len()],
+    )
+}
+
+/// Builds the response to a Request Product Information command from the
+/// profile. A card profile without product information draws no response.
+pub fn request_product_information_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    let payload = request_payload(request, CMD_REQUEST_PRODUCT_INFORMATION)?;
+    if payload.len() != 9 || payload[1..9] != system.idm {
+        return None;
+    }
+
+    let information = profile.product_information.as_ref()?;
+    let mut data = [0u8; 3 + MAX_PRODUCT_INFORMATION];
+    data[0] = STATUS_FLAG1_OK;
+    data[1] = STATUS_FLAG2_OK;
+    data[2] = information.len() as u8;
+    data[3..3 + information.len()].copy_from_slice(information);
+    target_frame(
+        &system.idm,
+        RES_REQUEST_PRODUCT_INFORMATION,
+        &data[..3 + information.len()],
+    )
+}
+
+/// Builds the response to a Request Specification Version command from the
+/// profile. Stored data that does not parse as a format-0 version with BCD
+/// option versions draws no response.
+pub fn request_specification_version_response_for(
+    request: &[u8],
+    profile: &CardProfile,
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    let payload = request_payload(request, CMD_REQUEST_SPECIFICATION_VERSION)?;
+    if payload.len() != 11 || payload[1..9] != system.idm {
+        return None;
+    }
+
+    let version = profile.specification_version.as_ref()?;
+    if !specification_version_valid(version) {
+        return None;
+    }
+    let mut data = [0u8; 2 + MAX_SPECIFICATION_VERSION];
+    data[0] = STATUS_FLAG1_OK;
+    data[1] = STATUS_FLAG2_OK;
+    data[2..2 + version.len()].copy_from_slice(version);
+    target_frame(
+        &system.idm,
+        RES_REQUEST_SPECIFICATION_VERSION,
+        &data[..2 + version.len()],
+    )
+}
+
+/// Validates stored specification-version data: format version 0x00, the
+/// basic version, an option count matching the remaining length, and BCD
+/// digits with the 0x80 marker in every version value.
+fn specification_version_valid(version: &[u8]) -> bool {
+    if version.len() < 4 || version[0] != 0x00 {
+        return false;
+    }
+    let option_count = version[3] as usize;
+    if version.len() != 4 + 2 * option_count {
+        return false;
+    }
+    let valid_version = |value: &[u8]| {
+        value[1] & 0xF0 == 0x80 && (value[1] & 0x0F) <= 9 && (value[0] >> 4) <= 9 && (value[0] & 0x0F) <= 9
+    };
+    valid_version(&version[1..3])
+        && version[4..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|option| valid_version(option))
 }
 
 /// Builds the response to a Read Without Encryption command from the profile.
@@ -454,6 +559,7 @@ fn write_error(idm: &[u8; 8], status_flag1: u8, status_flag2: u8) -> Option<([u8
 mod tests {
     use super::*;
     use crate::frame::{TARGET_PREAMBLE, TARGET_TRAILER, request_payload};
+    use crate::profile::SystemStatus;
     use crate::test_support::{target_data, target_request};
 
     fn resp_body(resp: &[u8], len: usize, command: u8) -> &[u8] {
@@ -603,5 +709,91 @@ mod tests {
         idm[7] ^= 0xff;
         let request = target_request(CMD_RESET_MODE, &idm);
         assert!(reset_mode_response_for(&request, system).is_none());
+    }
+
+    fn profile_with_extended_information() -> CardProfile {
+        let mut profile = CardProfile::target();
+        let mut status_data = heapless::Vec::new();
+        status_data.extend_from_slice(&[0xFC, 0x00]).unwrap();
+        profile.systems[0].system_status = Some(SystemStatus {
+            flag: 0x00,
+            data: status_data,
+        });
+        let mut information = heapless::Vec::new();
+        information
+            .extend_from_slice(&[0x32, 0x03, 0x51, 0x06, 0xA1, 0x07, 0x54, 0x00])
+            .unwrap();
+        profile.product_information = Some(information);
+        let mut version = heapless::Vec::new();
+        version
+            .extend_from_slice(&[0x00, 0x00, 0x85, 0x01, 0x00, 0x85])
+            .unwrap();
+        profile.specification_version = Some(version);
+        profile
+    }
+
+    #[test]
+    fn get_system_status_returns_profile_status() {
+        let profile = profile_with_extended_information();
+        let system = profile.system(0x0123).unwrap();
+        // Reserved request bytes are ignored.
+        let request = target_request(CMD_GET_SYSTEM_STATUS, &target_data(&[0xFF, 0xFF]));
+        let (resp, len) = get_system_status_response_for(&request, system).unwrap();
+        let body = resp_body(&resp, len, RES_GET_SYSTEM_STATUS);
+        assert_eq!(&body[1..9], &system.idm);
+        assert_eq!(&body[9..15], &[0x00, 0x00, 0x00, 0x02, 0xFC, 0x00]);
+    }
+
+    #[test]
+    fn get_system_status_without_profile_status_is_none() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let request = target_request(CMD_GET_SYSTEM_STATUS, &target_data(&[0x00, 0x00]));
+        assert!(get_system_status_response_for(&request, system).is_none());
+    }
+
+    #[test]
+    fn request_product_information_returns_profile_information() {
+        let profile = profile_with_extended_information();
+        let system = profile.system(0x0123).unwrap();
+        let request = target_request(CMD_REQUEST_PRODUCT_INFORMATION, &target_data(&[]));
+        let (resp, len) = request_product_information_response_for(&request, &profile, system).unwrap();
+        let body = resp_body(&resp, len, RES_REQUEST_PRODUCT_INFORMATION);
+        assert_eq!(&body[1..9], &system.idm);
+        assert_eq!(
+            &body[9..],
+            &[0x00, 0x00, 0x08, 0x32, 0x03, 0x51, 0x06, 0xA1, 0x07, 0x54, 0x00]
+        );
+    }
+
+    #[test]
+    fn request_specification_version_returns_profile_version() {
+        let profile = profile_with_extended_information();
+        let system = profile.system(0x0123).unwrap();
+        let request = target_request(CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00, 0x00]));
+        let (resp, len) = request_specification_version_response_for(&request, &profile, system).unwrap();
+        let body = resp_body(&resp, len, RES_REQUEST_SPECIFICATION_VERSION);
+        assert_eq!(&body[1..9], &system.idm);
+        assert_eq!(
+            &body[9..],
+            &[0x00, 0x00, 0x00, 0x00, 0x85, 0x01, 0x00, 0x85]
+        );
+    }
+
+    #[test]
+    fn request_specification_version_rejects_malformed_profile_data() {
+        let request = target_request(CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00, 0x00]));
+
+        // Option count byte disagrees with the stored length.
+        let mut profile = profile_with_extended_information();
+        profile.specification_version.as_mut().unwrap()[3] = 0x02;
+        let system = profile.system(0x0123).unwrap();
+        assert!(request_specification_version_response_for(&request, &profile, system).is_none());
+
+        // Basic version lacks the 0x80 marker.
+        let mut profile = profile_with_extended_information();
+        profile.specification_version.as_mut().unwrap()[2] = 0x05;
+        let system = profile.system(0x0123).unwrap();
+        assert!(request_specification_version_response_for(&request, &profile, system).is_none());
     }
 }
