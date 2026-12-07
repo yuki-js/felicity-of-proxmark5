@@ -22,6 +22,12 @@ pub const BLOCK_SIZE: usize = 16;
 pub const SYSTEM_NODE_CODE: u16 = 0xFFFF;
 /// Key Version that means the specified Node does not exist.
 pub const NO_KEY_VERSION: u16 = 0xFFFF;
+/// Maximum Get System Status data bytes stored for one System.
+pub const MAX_SYSTEM_STATUS_DATA: usize = 32;
+/// Maximum Request Product Information data bytes stored for a card.
+pub const MAX_PRODUCT_INFORMATION: usize = 32;
+/// Maximum Request Specification Version data bytes stored for a card.
+pub const MAX_SPECIFICATION_VERSION: usize = 32;
 
 /// The kind of a Node, derived from its Node Code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +83,18 @@ impl NodeEntry {
     }
 }
 
+/// Configuration state reported by Get System Status for one System.
+///
+/// The flag and data bytes are product-defined. A card that does not provide
+/// this information stores `None` instead of a `SystemStatus`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemStatus {
+    /// Product-defined system-status flag.
+    pub flag: u8,
+    /// Product-defined system-status data.
+    pub data: Vec<u8, MAX_SYSTEM_STATUS_DATA>,
+}
+
 /// One System and its Nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SystemProfile {
@@ -90,6 +108,8 @@ pub struct SystemProfile {
     pub nodes: Vec<NodeEntry, MAX_NODES>,
     /// Block pool shared by the Services.
     pub blocks: Vec<[u8; BLOCK_SIZE], MAX_TOTAL_BLOCKS>,
+    /// Get System Status result for this System, when the card provides it.
+    pub system_status: Option<SystemStatus>,
 }
 
 impl SystemProfile {
@@ -174,6 +194,14 @@ pub struct CardProfile {
     pub pwm: u16,
     /// Systems in the card.
     pub systems: Vec<SystemProfile, MAX_SYSTEMS>,
+    /// Product information reported by Request Product Information, when the
+    /// card provides it. The bytes are product-defined.
+    pub product_information: Option<Vec<u8, MAX_PRODUCT_INFORMATION>>,
+    /// Specification-version data reported by Request Specification Version,
+    /// when the card provides it. The bytes are the response data after the
+    /// status flags: format version, basic version, option count, and option
+    /// versions.
+    pub specification_version: Option<Vec<u8, MAX_SPECIFICATION_VERSION>>,
 }
 
 impl CardProfile {
@@ -191,6 +219,7 @@ impl CardProfile {
             pmm: TARGET_PMM,
             nodes: Vec::new(),
             blocks: Vec::new(),
+            system_status: None,
         };
 
         let mut nodes = Vec::new();
@@ -240,6 +269,8 @@ impl CardProfile {
             slot_offset: 0,
             pwm: 0x0400,
             systems,
+            product_information: None,
+            specification_version: None,
         }
     }
 
