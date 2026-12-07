@@ -86,7 +86,7 @@ pub fn handle_authentication1(
         return None;
     }
 
-    let mut area_keys: [[u8; 8]; 8] = [[0u8; 8]; 8];
+    let mut area_keys: [[u8; 8]; 16] = [[0u8; 8]; 16];
     if area_count > area_keys.len() {
         return None;
     }
@@ -366,6 +366,18 @@ mod tests {
         let request = auth1_request(system, &[0x9980], &[0x000B]);
         assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
         let request = auth1_request(system, &[0x0000], &[0x9998]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
+    }
+
+    #[test]
+    fn auth1_area_count_limit_is_sixteen() {
+        let profile = keyed_profile();
+        let system = profile.system(0x1234).unwrap();
+
+        let request = auth1_request(system, &[0x0000u16; 16], &[0x000B]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_some());
+
+        let request = auth1_request(system, &[0x0000u16; 17], &[0x000B]);
         assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
     }
 }
