@@ -65,6 +65,16 @@ impl NodeEntry {
     pub fn requires_key(&self) -> bool {
         self.service_attribute() & 0x01 == 0
     }
+
+    /// True when blocks of this Service may be written at all. The kind bits
+    /// are the service attribute without its authentication bit (Table 3-2):
+    /// Random/Cyclic read-write and the three writable Purse attributes.
+    pub fn allows_write(&self) -> bool {
+        matches!(
+            (self.code & 0x3F) >> 1,
+            0b00100 | 0b00110 | 0b01000 | 0b01001 | 0b01010
+        )
+    }
 }
 
 /// One System and its Nodes.

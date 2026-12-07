@@ -21,10 +21,12 @@ pub fn read_response_for(
     secure: &mut SecureState,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_READ)?;
-    if payload.len() < 9 + DES_BLOCK_SIZE * 2 || payload[1..9] != system.idm {
+    // Secure commands carry no IDm: the session established by
+    // Authentication1/2 identifies the card and system.
+    if payload.len() < 1 + DES_BLOCK_SIZE * 2 {
         return None;
     }
-    let encrypted = &payload[9..];
+    let encrypted = &payload[1..];
     if !encrypted.len().is_multiple_of(DES_BLOCK_SIZE) || encrypted.len() > 240 {
         return None;
     }
@@ -52,13 +54,14 @@ pub fn read_response_for(
     if tn <= secure.transaction_number {
         return None;
     }
+    let response_tn = tn.checked_add(1)?;
 
     let cmd_payload = &plain[8..body_len];
     let (sf1, sf2, block_data, block_data_len) = process_read(cmd_payload, system, secure);
 
     // Build response: TN,TID,SF1,SF2,[n,data...]
     let mut resp_plain = [0u8; 256];
-    resp_plain[0..2].copy_from_slice(&tn.to_le_bytes());
+    resp_plain[0..2].copy_from_slice(&response_tn.to_le_bytes());
     resp_plain[2..8].copy_from_slice(&secure.transaction_id);
     resp_plain[8] = sf1;
     resp_plain[9] = sf2;
@@ -90,7 +93,7 @@ pub fn read_response_for(
     )
     .ok()?;
 
-    secure.transaction_number = tn;
+    secure.transaction_number = response_tn;
     target_frame_no_idm(RES_READ, &encrypted_resp[..resp_len])
 }
 

@@ -40,3 +40,7 @@ pub const RES_AUTHENTICATION2: u8 = 0x13;
 pub const CMD_READ: u8 = 0x14;
 /// Read response (DES secure messaging).
 pub const RES_READ: u8 = 0x15;
+/// Reset Mode command.
+pub const CMD_RESET_MODE: u8 = 0x3E;
+/// Reset Mode response.
+pub const RES_RESET_MODE: u8 = 0x3F;

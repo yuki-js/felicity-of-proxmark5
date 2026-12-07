@@ -5,9 +5,10 @@
 
 use crate::command::{
     CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE,
-    CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION,
-    RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
-    RES_REQUEST_SYSTEM_CODE, RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
+    CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE, CMD_SEARCH_SERVICE_CODE,
+    CMD_WRITE_WITHOUT_ENCRYPTION, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_RESPONSE,
+    RES_REQUEST_SERVICE, RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE, RES_SEARCH_SERVICE_CODE,
+    RES_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::{MAX_FRAME, request_payload, target_frame};
 use crate::profile::{
@@ -17,7 +18,8 @@ use crate::target::read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
-    STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
+    STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE, STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+    STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_ILLEGAL_SERVICE_TYPE, STATUS_FLAG2_OK,
 };
 
 /// Builds the response to a Request Service command from the profile.
@@ -48,17 +50,41 @@ pub fn request_service_response_for(
     target_frame(&system.idm, RES_REQUEST_SERVICE, &data[..1 + 2 * node_count])
 }
 
+/// True when the six attribute bits of a Service Code are one of the values
+/// Table 3-2 defines (the authentication bit is ignored).
+fn service_attribute_defined(code: u16) -> bool {
+    matches!(
+        (code & 0x3F) >> 1,
+        0b00100 | 0b00101 | 0b00110 | 0b00111 | 0b01000 | 0b01001 | 0b01010 | 0b01011
+    )
+}
+
 /// Builds the response to a Request Response command from the profile.
+/// `mode` is the session mode reported to the reader (0, 1, or 2).
 pub fn request_response_response_for(
     request: &[u8],
     system: &SystemProfile,
+    mode: u8,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_REQUEST_RESPONSE)?;
     if payload.len() != 9 || payload[1..9] != system.idm {
         return None;
     }
 
-    target_frame(&system.idm, RES_REQUEST_RESPONSE, &[0x00])
+    target_frame(&system.idm, RES_REQUEST_RESPONSE, &[mode])
+}
+
+/// Builds the response to a Reset Mode command from the profile.
+pub fn reset_mode_response_for(
+    request: &[u8],
+    system: &SystemProfile,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    let payload = request_payload(request, CMD_RESET_MODE)?;
+    if payload.len() != 9 || payload[1..9] != system.idm {
+        return None;
+    }
+
+    target_frame(&system.idm, RES_RESET_MODE, &[0x00, 0x00])
 }
 
 /// Builds the response to a Read Without Encryption command from the profile.
@@ -94,6 +120,13 @@ pub fn read_without_encryption_response_for(
         services[index] = u16::from_le_bytes(*service);
     }
     for (index, &service) in services[..service_count].iter().enumerate() {
+        if service == SYSTEM_NODE_CODE || !service_attribute_defined(service) {
+            return read_error(
+                &system.idm,
+                (index + 1) as u8,
+                STATUS_FLAG2_ILLEGAL_SERVICE_TYPE,
+            );
+        }
         let Some(svc) = system.service(service) else {
             return read_error(
                 &system.idm,
@@ -106,7 +139,7 @@ pub fn read_without_encryption_response_for(
             return read_error(
                 &system.idm,
                 (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+                STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE,
             );
         }
     }
@@ -296,15 +329,29 @@ pub fn write_without_encryption_response_for(
     {
         services[index] = u16::from_le_bytes(*service);
     }
-    // Validate services exist in system.
+    // Validate services exist in system and permit a key-free write.
     {
         let system = profile.system(system_code)?;
         for (index, &service) in services[..service_count].iter().enumerate() {
-            if system.service(service).is_none() {
+            if service == SYSTEM_NODE_CODE || !service_attribute_defined(service) {
+                return write_error(
+                    &idm,
+                    (index + 1) as u8,
+                    STATUS_FLAG2_ILLEGAL_SERVICE_TYPE,
+                );
+            }
+            let Some(svc) = system.service(service) else {
                 return write_error(
                     &idm,
                     (index + 1) as u8,
                     STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+                );
+            };
+            if svc.requires_key() || !svc.allows_write() {
+                return write_error(
+                    &idm,
+                    (index + 1) as u8,
+                    STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE,
                 );
             }
         }
@@ -470,6 +517,23 @@ mod tests {
     }
 
     #[test]
+    fn write_without_encryption_to_read_only_service_returns_a5() {
+        let mut profile = CardProfile::target();
+        let mut extra = [0u8; 1 + 2 + 1 + 2 + 16];
+        extra[0] = 1; // service count
+        extra[1..3].copy_from_slice(&0x000Bu16.to_le_bytes());
+        extra[3] = 1; // block count
+        extra[4] = 0x80; // 2-byte block element, access mode 0, service order 0
+        extra[5] = 0x00; // block number 0
+        let request = target_request(CMD_WRITE_WITHOUT_ENCRYPTION, &target_data(&extra));
+        let (resp, len) =
+            write_without_encryption_response_for(&request, &mut profile, 0x0123).unwrap();
+        let body = resp_body(&resp, len, RES_WRITE_WITHOUT_ENCRYPTION);
+        assert_eq!(body[9], 1);
+        assert_eq!(body[10], STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE);
+    }
+
+    #[test]
     fn request_service_reports_profile_nodes() {
         let profile = CardProfile::target();
         let system = profile.system(0x0123).unwrap();
@@ -514,7 +578,7 @@ mod tests {
         let profile = CardProfile::target();
         let system = profile.system(0x0123).unwrap();
         let request = target_request(CMD_REQUEST_RESPONSE, &target_data(&[]));
-        let (resp, len) = request_response_response_for(&request, system).unwrap();
+        let (resp, len) = request_response_response_for(&request, system, 0x00).unwrap();
         let body = resp_body(&resp, len, RES_REQUEST_RESPONSE);
         assert_eq!(&body[1..9], &system.idm);
         assert_eq!(body[9], 0x00);
@@ -522,6 +586,22 @@ mod tests {
         let mut idm = system.idm;
         idm[7] ^= 0xff;
         let request = target_request(CMD_REQUEST_RESPONSE, &idm);
-        assert!(request_response_response_for(&request, system).is_none());
+        assert!(request_response_response_for(&request, system, 0x00).is_none());
+    }
+
+    #[test]
+    fn reset_mode_reports_ok_and_rejects_foreign_idm() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let request = target_request(CMD_RESET_MODE, &target_data(&[]));
+        let (resp, len) = reset_mode_response_for(&request, system).unwrap();
+        let body = resp_body(&resp, len, RES_RESET_MODE);
+        assert_eq!(&body[1..9], &system.idm);
+        assert_eq!(&body[9..11], &[0x00, 0x00]);
+
+        let mut idm = system.idm;
+        idm[7] ^= 0xff;
+        let request = target_request(CMD_RESET_MODE, &idm);
+        assert!(reset_mode_response_for(&request, system).is_none());
     }
 }
