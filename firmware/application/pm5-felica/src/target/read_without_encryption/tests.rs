@@ -5,7 +5,7 @@ use crate::profile::CardProfile;
 use crate::target::card::read_without_encryption_response_for;
 use crate::test_support::target_request;
 use crate::{
-    TARGET_IDM, TARGET_PREAMBLE, TARGET_READ_ONLY_BLOCKS, TARGET_READ_WRITE_BLOCKS,
+    SYSTEM_NODE_CODE, TARGET_IDM, TARGET_PREAMBLE, TARGET_READ_ONLY_BLOCKS, TARGET_READ_WRITE_BLOCKS,
     TARGET_SERVICE_READ_ONLY, TARGET_SERVICE_READ_WRITE, TARGET_SYSTEM_CODE, TARGET_TRAILER,
     crc16_xmodem,
 };
@@ -87,6 +87,22 @@ fn read_without_encryption_reports_an_unknown_service() {
     let mut extra = TARGET_IDM.to_vec();
     extra.push(1);
     extra.extend_from_slice(&0x0109u16.to_le_bytes());
+    extra.push(1);
+    extra.extend_from_slice(&[0x80, 0x00]);
+    let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &extra);
+
+    let (tx, _) =
+        response(&request).expect("read without encryption response");
+
+    assert_eq!(tx[18], 1);
+    assert_eq!(tx[19], STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE);
+}
+
+#[test]
+fn read_without_encryption_reports_the_system_node() {
+    let mut extra = TARGET_IDM.to_vec();
+    extra.push(1);
+    extra.extend_from_slice(&SYSTEM_NODE_CODE.to_le_bytes());
     extra.push(1);
     extra.extend_from_slice(&[0x80, 0x00]);
     let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &extra);

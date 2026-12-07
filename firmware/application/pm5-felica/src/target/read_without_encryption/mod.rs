@@ -12,14 +12,11 @@ pub const STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE: u8 = 0xa1;
 pub const STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK: u8 = 0xa2;
 /// Status Flag2 `a3h`: a Block List Service Code List Order is out of range.
 pub const STATUS_FLAG2_ILLEGAL_SERVICE_ORDER: u8 = 0xa3;
-/// Status Flag2 `a5h`: the Service attribute does not permit this access
-/// (authentication required, or read-only for a write).
-pub const STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE: u8 = 0xa5;
+/// Status Flag2 `a5h`: the Area or Service cannot be accessed, or a parameter
+/// does not satisfy the success conditions.
+pub const STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE: u8 = 0xa5;
 /// Status Flag2 `a6h`: a Node in the Service Code List does not exist.
 pub const STATUS_FLAG2_ILLEGAL_SERVICE_CODE: u8 = 0xa6;
-/// Status Flag2 `a4h`: the Service Code List contains the System node or a
-/// Service Attribute that Table 3-2 does not define.
-pub const STATUS_FLAG2_ILLEGAL_SERVICE_TYPE: u8 = 0xa4;
 /// Status Flag2 `a7h`: a Block List Access Mode is not `000b`.
 pub const STATUS_FLAG2_ILLEGAL_ACCESS_MODE: u8 = 0xa7;
 /// Status Flag2 `a8h`: a Block Number exceeds the Blocks assigned to the

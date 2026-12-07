@@ -18,8 +18,8 @@ use crate::target::read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
-    STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE, STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
-    STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_ILLEGAL_SERVICE_TYPE, STATUS_FLAG2_OK,
+    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE, STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+    STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
 };
 
 /// Builds the response to a Request Service command from the profile.
@@ -48,15 +48,6 @@ pub fn request_service_response_for(
     }
 
     target_frame(&system.idm, RES_REQUEST_SERVICE, &data[..1 + 2 * node_count])
-}
-
-/// True when the six attribute bits of a Service Code are one of the values
-/// Table 3-2 defines (the authentication bit is ignored).
-fn service_attribute_defined(code: u16) -> bool {
-    matches!(
-        (code & 0x3F) >> 1,
-        0b00100 | 0b00101 | 0b00110 | 0b00111 | 0b01000 | 0b01001 | 0b01010 | 0b01011
-    )
 }
 
 /// Builds the response to a Request Response command from the profile.
@@ -120,18 +111,18 @@ pub fn read_without_encryption_response_for(
         services[index] = u16::from_le_bytes(*service);
     }
     for (index, &service) in services[..service_count].iter().enumerate() {
-        if service == SYSTEM_NODE_CODE || !service_attribute_defined(service) {
+        if service == SYSTEM_NODE_CODE {
             return read_error(
                 &system.idm,
                 (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_SERVICE_TYPE,
+                STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
             );
         }
         let Some(svc) = system.service(service) else {
             return read_error(
                 &system.idm,
                 (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+                STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
             );
         };
         // Keyed services require Authentication1/2 and the secure Read command.
@@ -139,7 +130,7 @@ pub fn read_without_encryption_response_for(
             return read_error(
                 &system.idm,
                 (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE,
+                STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
             );
         }
     }
@@ -333,25 +324,25 @@ pub fn write_without_encryption_response_for(
     {
         let system = profile.system(system_code)?;
         for (index, &service) in services[..service_count].iter().enumerate() {
-            if service == SYSTEM_NODE_CODE || !service_attribute_defined(service) {
+            if service == SYSTEM_NODE_CODE {
                 return write_error(
                     &idm,
                     (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_SERVICE_TYPE,
+                    STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
                 );
             }
             let Some(svc) = system.service(service) else {
                 return write_error(
                     &idm,
                     (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
+                    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
                 );
             };
             if svc.requires_key() || !svc.allows_write() {
                 return write_error(
                     &idm,
                     (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE,
+                    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
                 );
             }
         }
@@ -530,7 +521,47 @@ mod tests {
             write_without_encryption_response_for(&request, &mut profile, 0x0123).unwrap();
         let body = resp_body(&resp, len, RES_WRITE_WITHOUT_ENCRYPTION);
         assert_eq!(body[9], 1);
-        assert_eq!(body[10], STATUS_FLAG2_ILLEGAL_SERVICE_ATTRIBUTE);
+        assert_eq!(body[10], STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE);
+    }
+
+    #[test]
+    fn write_without_encryption_rejects_unknown_and_system_node_services() {
+        for (service, expected_sf2) in [
+            (0x1234u16, STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE),
+            (0xFFFFu16, STATUS_FLAG2_ILLEGAL_SERVICE_CODE),
+        ] {
+            let mut profile = CardProfile::target();
+            let mut extra = [0u8; 1 + 2 + 1 + 2 + 16];
+            extra[0] = 1;
+            extra[1..3].copy_from_slice(&service.to_le_bytes());
+            extra[3] = 1;
+            extra[4] = 0x80;
+            let request = target_request(CMD_WRITE_WITHOUT_ENCRYPTION, &target_data(&extra));
+            let (resp, len) =
+                write_without_encryption_response_for(&request, &mut profile, 0x0123).unwrap();
+            let body = resp_body(&resp, len, RES_WRITE_WITHOUT_ENCRYPTION);
+            assert_eq!(body[9], 1, "service {service:#06X}");
+            assert_eq!(body[10], expected_sf2, "service {service:#06X}");
+        }
+
+        // A keyed service cannot be written without encryption.
+        let mut profile = CardProfile::target();
+        for node in profile.systems[0].nodes.iter_mut() {
+            if node.code == 0x0009 {
+                node.code = 0x0008;
+            }
+        }
+        let mut extra = [0u8; 1 + 2 + 1 + 2 + 16];
+        extra[0] = 1;
+        extra[1..3].copy_from_slice(&0x0008u16.to_le_bytes());
+        extra[3] = 1;
+        extra[4] = 0x80;
+        let request = target_request(CMD_WRITE_WITHOUT_ENCRYPTION, &target_data(&extra));
+        let (resp, len) =
+            write_without_encryption_response_for(&request, &mut profile, 0x0123).unwrap();
+        let body = resp_body(&resp, len, RES_WRITE_WITHOUT_ENCRYPTION);
+        assert_eq!(body[9], 1);
+        assert_eq!(body[10], STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE);
     }
 
     #[test]
