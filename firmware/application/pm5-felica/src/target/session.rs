@@ -105,13 +105,14 @@ impl TargetSession {
             }
 
             let system_code = u16::from_be_bytes([*frame.get(4)?, *frame.get(5)?]);
-            let selected = self.profile.system(system_code).or_else(|| {
-                if system_code == 0xFFFF {
-                    self.profile.systems.first()
-                } else {
-                    None
-                }
-            });
+            // Each 0xFF byte in the requested System Code is a wildcard. The
+            // first matching System in profile order is selected, so a FFFFh
+            // request selects the first System.
+            let selected = self
+                .profile
+                .systems
+                .iter()
+                .find(|system| crate::polling_system_matches(system_code, system.code));
             let system = selected?;
             // Selecting a System lands in Mode 0 with auth state cleared.
             // Polling itself does not enter Mode 1; Authentication1 does.
@@ -313,6 +314,43 @@ mod tests {
             pwm: 0x0400,
             systems,
         }
+    }
+
+    #[test]
+    fn polling_wildcard_system_codes_select_system() {
+        let profile = keyed_profile();
+        for request in [0x1234u16, 0x12FF, 0xFF34, 0xFFFF] {
+            let mut session = TargetSession::new(profile.clone());
+            let reply = session
+                .handle(&crate::poll_frame(request, 0))
+                .expect("poll selects the matching system");
+            assert!(reply.polling);
+        }
+        for request in [0x1235u16, 0x9999, 0x0000] {
+            let mut session = TargetSession::new(profile.clone());
+            assert!(
+                session.handle(&crate::poll_frame(request, 0)).is_none(),
+                "request {request:#06X} must not select a system"
+            );
+        }
+    }
+
+    #[test]
+    fn polling_wildcard_selects_matching_system_and_reports_its_code() {
+        let mut profile = keyed_profile();
+        let mut second = profile.systems[0].clone();
+        second.code = 0x5678;
+        second.idm = hex!("1112131415161718");
+        profile.systems.push(second).unwrap();
+
+        let mut session = TargetSession::new(profile);
+        let mut poll = crate::poll_frame(0xFF78, 0);
+        poll[6] = 0x01; // Request Code: return the selected System Code.
+        let crc = crate::crc16_xmodem(&poll[2..8]);
+        poll[8..10].copy_from_slice(&crc.to_be_bytes());
+        let reply = session.handle(&poll).expect("poll");
+        assert_eq!(&reply.frame[10..18], &hex!("1112131415161718"));
+        assert_eq!(&reply.frame[26..28], &0x5678u16.to_be_bytes());
     }
 
     #[test]
