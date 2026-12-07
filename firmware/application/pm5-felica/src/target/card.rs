@@ -10,7 +10,9 @@ use crate::command::{
     RES_REQUEST_SYSTEM_CODE, RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::{MAX_FRAME, request_payload, target_frame};
-use crate::profile::{BLOCK_SIZE, CardProfile, MAX_SYSTEMS, SystemProfile};
+use crate::profile::{
+    BLOCK_SIZE, CardProfile, MAX_SYSTEMS, NO_KEY_VERSION, NodeKind, SYSTEM_NODE_CODE, SystemProfile,
+};
 use crate::target::read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
@@ -21,11 +23,10 @@ use crate::target::read_without_encryption::{
 /// Builds the response to a Request Service command from the profile.
 pub fn request_service_response_for(
     request: &[u8],
-    profile: &CardProfile,
     system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_REQUEST_SERVICE)?;
-    if payload.len() < 10 || payload[1..9] != profile.idm {
+    if payload.len() < 10 || payload[1..9] != system.idm {
         return None;
     }
 
@@ -38,54 +39,42 @@ pub fn request_service_response_for(
     data[0] = node_count as u8;
     for (index, node) in payload[10..].as_chunks::<2>().0.iter().enumerate() {
         let node_code = u16::from_le_bytes(*node);
-        let key_version = if let Some(service) = system.service(node_code) {
-            service.key_version
-        } else if node_code == 0xFFFF
-            || node_code == system.code
-            || system.areas.iter().any(|area| area.code == node_code)
-        {
-            0x0001
-        } else {
-            0xFFFF
-        };
+        let key_version = system
+            .node(node_code)
+            .map_or(NO_KEY_VERSION, |node| node.key_version);
         data[1 + 2 * index..3 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
     }
 
-    target_frame(
-        &profile.idm,
-        RES_REQUEST_SERVICE,
-        &data[..1 + 2 * node_count],
-    )
+    target_frame(&system.idm, RES_REQUEST_SERVICE, &data[..1 + 2 * node_count])
 }
 
 /// Builds the response to a Request Response command from the profile.
 pub fn request_response_response_for(
     request: &[u8],
-    profile: &CardProfile,
+    system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_REQUEST_RESPONSE)?;
-    if payload.len() != 9 || payload[1..9] != profile.idm {
+    if payload.len() != 9 || payload[1..9] != system.idm {
         return None;
     }
 
-    target_frame(&profile.idm, RES_REQUEST_RESPONSE, &[0x00])
+    target_frame(&system.idm, RES_REQUEST_RESPONSE, &[0x00])
 }
 
 /// Builds the response to a Read Without Encryption command from the profile.
 pub fn read_without_encryption_response_for(
     request: &[u8],
-    profile: &CardProfile,
     system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_READ_WITHOUT_ENCRYPTION)?;
-    if payload.len() < 11 || payload[1..9] != profile.idm {
+    if payload.len() < 11 || payload[1..9] != system.idm {
         return None;
     }
 
     let service_count = payload[9] as usize;
     if service_count == 0 || service_count > MAX_READ_SERVICES {
         return read_error(
-            &profile.idm,
+            &system.idm,
             STATUS_FLAG1_GENERAL,
             STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
         );
@@ -107,7 +96,7 @@ pub fn read_without_encryption_response_for(
     for (index, &service) in services[..service_count].iter().enumerate() {
         let Some(svc) = system.service(service) else {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
             );
@@ -115,7 +104,7 @@ pub fn read_without_encryption_response_for(
         // Keyed services require Authentication1/2 and the secure Read command.
         if svc.requires_key() {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
             );
@@ -125,7 +114,7 @@ pub fn read_without_encryption_response_for(
     let block_count = payload[service_end] as usize;
     if block_count == 0 || block_count > MAX_READ_BLOCKS {
         return read_error(
-            &profile.idm,
+            &system.idm,
             STATUS_FLAG1_GENERAL,
             STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK,
         );
@@ -139,14 +128,14 @@ pub fn read_without_encryption_response_for(
         let service_order = (d0 & 0x0f) as usize;
         if access_mode != 0 {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_ACCESS_MODE,
             );
         }
         if service_order >= service_count {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_SERVICE_ORDER,
             );
@@ -173,14 +162,14 @@ pub fn read_without_encryption_response_for(
     for (index, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let Some(service) = system.service(services[service_order]) else {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
             );
         };
-        let Some(block) = service.blocks.get(block_number as usize) else {
+        let Some(block) = system.service_blocks(service).get(block_number as usize) else {
             return read_error(
-                &profile.idm,
+                &system.idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
             );
@@ -190,7 +179,7 @@ pub fn read_without_encryption_response_for(
     }
 
     target_frame(
-        &profile.idm,
+        &system.idm,
         RES_READ_WITHOUT_ENCRYPTION,
         &data[..3 + BLOCK_SIZE * block_count],
     )
@@ -212,9 +201,10 @@ fn read_error(
 pub fn request_system_code_response_for(
     request: &[u8],
     profile: &CardProfile,
+    active_system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_REQUEST_SYSTEM_CODE)?;
-    if payload.len() != 9 || payload[1..9] != profile.idm {
+    if payload.len() != 9 || payload[1..9] != active_system.idm {
         return None;
     }
 
@@ -229,41 +219,47 @@ pub fn request_system_code_response_for(
         data[1 + index * 2] = bytes[0];
         data[2 + index * 2] = bytes[1];
     }
-    target_frame(&profile.idm, RES_REQUEST_SYSTEM_CODE, &data[..1 + count * 2])
+    target_frame(&active_system.idm, RES_REQUEST_SYSTEM_CODE, &data[..1 + count * 2])
 }
 
 /// Builds the response to a Search Service Code command from the profile.
 pub fn search_service_code_response_for(
     request: &[u8],
-    profile: &CardProfile,
     system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_SEARCH_SERVICE_CODE)?;
-    if payload.len() != 11 || payload[1..9] != profile.idm {
+    if payload.len() != 11 || payload[1..9] != system.idm {
         return None;
     }
 
     let index = u16::from_le_bytes([payload[9], payload[10]]) as usize;
     let mut pos = 0usize;
-    // Directory order: areas in order, then services in order.
-    for area in system.areas.iter() {
-        if pos == index {
-            let mut data = [0u8; 4];
-            data[0..2].copy_from_slice(&area.code.to_le_bytes());
-            data[2..4].copy_from_slice(&area.end_service_code.to_le_bytes());
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+    // Directory order: nodes in code order. The FFFFh System node is the
+    // end marker and is not listed.
+    for node in system.nodes.iter() {
+        if node.code == SYSTEM_NODE_CODE {
+            continue;
         }
-        pos += 1;
-    }
-    for service in system.services.iter() {
-        if pos == index {
-            let data = service.code.to_le_bytes();
-            return target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &data);
+        if pos != index {
+            pos += 1;
+            continue;
         }
-        pos += 1;
+        match node.kind {
+            NodeKind::Area { end_service_code } => {
+                let mut data = [0u8; 4];
+                data[0..2].copy_from_slice(&node.code.to_le_bytes());
+                data[2..4].copy_from_slice(&end_service_code.to_le_bytes());
+                return target_frame(&system.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
+            NodeKind::Service { .. } => {
+                let data = node.code.to_le_bytes();
+                return target_frame(&system.idm, RES_SEARCH_SERVICE_CODE, &data);
+            }
+            NodeKind::System => unreachable!(),
+        }
     }
 
-    target_frame(&profile.idm, RES_SEARCH_SERVICE_CODE, &[0xFF, 0xFF])
+    target_frame(&system.idm, RES_SEARCH_SERVICE_CODE, &[0xFF, 0xFF])
 }
 
 /// Builds the response to a Write Without Encryption command and updates the profile.
@@ -273,14 +269,15 @@ pub fn write_without_encryption_response_for(
     system_code: u16,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_WRITE_WITHOUT_ENCRYPTION)?;
-    if payload.len() < 11 || payload[1..9] != profile.idm {
+    let idm = profile.system(system_code)?.idm;
+    if payload.len() < 11 || payload[1..9] != idm {
         return None;
     }
 
     let service_count = payload[9] as usize;
     if service_count == 0 || service_count > MAX_READ_SERVICES {
         return write_error(
-            &profile.idm,
+            &idm,
             STATUS_FLAG1_GENERAL,
             STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
         );
@@ -305,7 +302,7 @@ pub fn write_without_encryption_response_for(
         for (index, &service) in services[..service_count].iter().enumerate() {
             if system.service(service).is_none() {
                 return write_error(
-                    &profile.idm,
+                    &idm,
                     (index + 1) as u8,
                     STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
                 );
@@ -316,7 +313,7 @@ pub fn write_without_encryption_response_for(
     let block_count = payload[service_end] as usize;
     if block_count == 0 || block_count > MAX_READ_BLOCKS {
         return write_error(
-            &profile.idm,
+            &idm,
             STATUS_FLAG1_GENERAL,
             STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK,
         );
@@ -330,14 +327,14 @@ pub fn write_without_encryption_response_for(
         let service_order = (d0 & 0x0f) as usize;
         if access_mode != 0 {
             return write_error(
-                &profile.idm,
+                &idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_ACCESS_MODE,
             );
         }
         if service_order >= service_count {
             return write_error(
-                &profile.idm,
+                &idm,
                 (index + 1) as u8,
                 STATUS_FLAG2_ILLEGAL_SERVICE_ORDER,
             );
@@ -365,14 +362,14 @@ pub fn write_without_encryption_response_for(
         for (index, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
             let Some(service) = system.service(services[service_order]) else {
                 return write_error(
-                    &profile.idm,
+                    &idm,
                     (index + 1) as u8,
                     STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
                 );
             };
-            if service.blocks.get(block_number as usize).is_none() {
+            if system.service_blocks(service).get(block_number as usize).is_none() {
                 return write_error(
-                    &profile.idm,
+                    &idm,
                     (index + 1) as u8,
                     STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
                 );
@@ -387,17 +384,16 @@ pub fn write_without_encryption_response_for(
         .find(|s| s.code == system_code)?;
     for (i, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let service_code = services[service_order];
-        let service = system
-            .services
-            .iter_mut()
-            .find(|s| s.code == service_code)?;
+        let NodeKind::Service { block_start, .. } = system.service(service_code)?.kind else {
+            return None;
+        };
         let offset = cursor + BLOCK_SIZE * i;
-        let dst = service.blocks.get_mut(block_number as usize)?;
+        let dst = &mut system.blocks[block_start as usize + block_number as usize];
         dst.copy_from_slice(&payload[offset..offset + BLOCK_SIZE]);
     }
 
     target_frame(
-        &profile.idm,
+        &idm,
         RES_WRITE_WITHOUT_ENCRYPTION,
         &[STATUS_FLAG1_OK, STATUS_FLAG2_OK],
     )
@@ -420,10 +416,11 @@ mod tests {
     #[test]
     fn request_system_code_returns_profile_systems() {
         let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
         let request = target_request(CMD_REQUEST_SYSTEM_CODE, &target_data(&[]));
-        let (resp, len) = request_system_code_response_for(&request, &profile).unwrap();
+        let (resp, len) = request_system_code_response_for(&request, &profile, system).unwrap();
         let body = resp_body(&resp, len, RES_REQUEST_SYSTEM_CODE);
-        assert_eq!(&body[1..9], &profile.idm);
+        assert_eq!(&body[1..9], &system.idm);
         assert_eq!(body[9], 1);
         assert_eq!(&body[10..12], &0x0123u16.to_be_bytes());
     }
@@ -435,15 +432,14 @@ mod tests {
 
         for (index, expected) in [
             (0u16, [0x00u8, 0x00, 0xFE, 0xFF].as_slice()),
-            (1u16, [0x0B, 0x00].as_slice()),
-            (2u16, [0x09, 0x00].as_slice()),
+            (1u16, [0x09, 0x00].as_slice()),
+            (2u16, [0x0B, 0x00].as_slice()),
             (3u16, [0xFF, 0xFF].as_slice()),
         ] {
             let mut extra = [0u8; 2];
             extra.copy_from_slice(&index.to_le_bytes());
             let request = target_request(CMD_SEARCH_SERVICE_CODE, &target_data(&extra));
-            let (resp, len) =
-                search_service_code_response_for(&request, &profile, system).unwrap();
+            let (resp, len) = search_service_code_response_for(&request, system).unwrap();
             let body = resp_body(&resp, len, RES_SEARCH_SERVICE_CODE);
             assert_eq!(&body[9..9 + expected.len()], expected);
         }
@@ -467,7 +463,65 @@ mod tests {
         let body = resp_body(&resp, len, RES_WRITE_WITHOUT_ENCRYPTION);
         assert_eq!(body[9], STATUS_FLAG1_OK);
         assert_eq!(body[10], STATUS_FLAG2_OK);
-        let block = profile.system(0x0123).unwrap().service(0x0009).unwrap().blocks[0];
+        let system = profile.system(0x0123).unwrap();
+        let service = system.service(0x0009).unwrap();
+        let block = system.service_blocks(service)[0];
         assert_eq!(block, core::array::from_fn::<u8, 16, _>(|i| i as u8));
+    }
+
+    #[test]
+    fn request_service_reports_profile_nodes() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let mut extra = std::vec![4];
+        for code in [0x000Bu16, 0xFFFF, 0x0000, 0x1234] {
+            extra.extend_from_slice(&code.to_le_bytes());
+        }
+        let request = target_request(CMD_REQUEST_SERVICE, &target_data(&extra));
+        let (resp, len) = request_service_response_for(&request, system).unwrap();
+        let body = resp_body(&resp, len, RES_REQUEST_SERVICE);
+        assert_eq!(body[9], 4);
+        assert_eq!(
+            &body[10..18],
+            &[0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0xFF, 0xFF]
+        );
+    }
+
+    #[test]
+    fn request_service_rejects_bad_counts_and_foreign_idm() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+
+        let request = target_request(CMD_REQUEST_SERVICE, &target_data(&[0]));
+        assert!(request_service_response_for(&request, system).is_none());
+
+        let mut extra = std::vec![33];
+        extra.extend_from_slice(&[0; 66]);
+        let request = target_request(CMD_REQUEST_SERVICE, &target_data(&extra));
+        assert!(request_service_response_for(&request, system).is_none());
+
+        let mut idm = system.idm;
+        idm[7] ^= 0xff;
+        let mut data = idm.to_vec();
+        data.push(1);
+        data.extend_from_slice(&0x000Bu16.to_le_bytes());
+        let request = target_request(CMD_REQUEST_SERVICE, &data);
+        assert!(request_service_response_for(&request, system).is_none());
+    }
+
+    #[test]
+    fn request_response_reports_mode_zero() {
+        let profile = CardProfile::target();
+        let system = profile.system(0x0123).unwrap();
+        let request = target_request(CMD_REQUEST_RESPONSE, &target_data(&[]));
+        let (resp, len) = request_response_response_for(&request, system).unwrap();
+        let body = resp_body(&resp, len, RES_REQUEST_RESPONSE);
+        assert_eq!(&body[1..9], &system.idm);
+        assert_eq!(body[9], 0x00);
+
+        let mut idm = system.idm;
+        idm[7] ^= 0xff;
+        let request = target_request(CMD_REQUEST_RESPONSE, &idm);
+        assert!(request_response_response_for(&request, system).is_none());
     }
 }

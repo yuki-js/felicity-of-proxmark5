@@ -212,14 +212,17 @@ mod tests {
     #[test]
     fn round_trips_through_target_response() {
         // Use the target-side response builder to create a response, then parse it.
-        use crate::target::read_without_encryption_response;
+        use crate::profile::CardProfile;
+        use crate::read_without_encryption_response_for;
         let mut extra = TARGET_IDM.to_vec();
         extra.push(1);
         extra.extend_from_slice(&0x000bu16.to_le_bytes());
         extra.push(1);
         extra.extend_from_slice(&[0x80, 0x00]);
         let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &extra);
-        let (tx, len) = read_without_encryption_response(&request).expect("response");
+        let profile = CardProfile::target();
+        let system = profile.system(crate::TARGET_SYSTEM_CODE).unwrap();
+        let (tx, len) = read_without_encryption_response_for(&request, system).expect("response");
         // tx has preamble+frame+trailer; extract the bare frame
         let frame = &tx[TARGET_PREAMBLE..len - TARGET_TRAILER];
         let resp = parse_read_without_encryption_response(frame).expect("parsed");

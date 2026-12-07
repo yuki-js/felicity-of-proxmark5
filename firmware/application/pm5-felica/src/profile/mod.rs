@@ -1,73 +1,155 @@
 //! Serializable card profile for the standalone emulator.
 //!
-//! The profile holds every System, Area, Service, and readable Block that the
-//! emulator should answer. `postcard` encodes it for flash storage; the stored
-//! form adds a magic, a format version, a length, and a CRC so a torn or stale
-//! sector is rejected before the profile is used.
+//! Each System is a flat list of Nodes (System, Area, Service) ordered by Node
+//! Code, plus the Block pool the Services index into. `postcard` encodes it for
+//! flash storage; the stored form adds a magic, a format version, a length, and
+//! a CRC so a torn or stale sector is rejected before the profile is used.
 
 use heapless::Vec;
 use serde::{Deserialize, Serialize};
 
 /// Number of Systems in a profile.
 pub const MAX_SYSTEMS: usize = 2;
-/// Number of Areas in a System.
-pub const MAX_AREAS: usize = 24;
-/// Number of Services in a System.
-pub const MAX_SERVICES: usize = 24;
+/// Number of Nodes in a System, including the FFFFh System node.
+pub const MAX_NODES: usize = 48;
+/// Number of Blocks in a System's shared Block pool.
+pub const MAX_TOTAL_BLOCKS: usize = 96;
 /// Number of Blocks in a Service.
 pub const MAX_BLOCKS: usize = 16;
 /// Block size in bytes.
 pub const BLOCK_SIZE: usize = 16;
-/// One Area and the inclusive end of the Service Code range it covers.
+/// Code of the System node.
+pub const SYSTEM_NODE_CODE: u16 = 0xFFFF;
+/// Key Version that means the specified Node does not exist.
+pub const NO_KEY_VERSION: u16 = 0xFFFF;
+
+/// The kind of a Node, derived from its Node Code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AreaProfile {
-    /// Area Code, including its Area Attribute bits.
-    pub code: u16,
-    /// Inclusive upper bound of the Area's Service Code range.
-    pub end_service_code: u16,
-    /// DES area key used for Authentication1 key derivation.
-    pub key: [u8; 8],
+pub enum NodeKind {
+    /// The System itself (Node Code FFFFh).
+    System,
+    /// An Area and the inclusive end of the Node Code range it covers.
+    Area {
+        /// Inclusive upper bound of the Area's Node Code range.
+        end_service_code: u16,
+    },
+    /// A Service and the Blocks it owns in the System's Block pool.
+    Service {
+        /// First Block index in the System's Block pool.
+        block_start: u8,
+        /// Number of Blocks owned by the Service.
+        block_count: u8,
+    },
 }
 
-/// One Service, its raw attribute, key version, and readable Blocks.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ServiceProfile {
-    /// Service Code, including its Service Attribute bits.
+/// One Node in a System.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeEntry {
+    /// Node Code: FFFFh for System, Area Code, or Service Code.
     pub code: u16,
-    /// Raw six-bit Service Attribute.
-    pub attribute: u8,
+    /// DES key used for Authentication1 key derivation.
+    pub key: [u8; 8],
     /// Key Version reported by Request Service.
     pub key_version: u16,
-    /// DES service key used for Authentication1 key derivation.
-    pub key: [u8; 8],
-    /// Readable Blocks. The index is the Block number.
-    pub blocks: Vec<[u8; BLOCK_SIZE], MAX_BLOCKS>,
+    /// The kind of Node.
+    pub kind: NodeKind,
 }
 
-impl ServiceProfile {
-    /// True when the Service Attribute says the Service needs a key.
+impl NodeEntry {
+    /// Service Attribute, meaningful only for a Service.
+    pub fn service_attribute(&self) -> u8 {
+        (self.code & 0x3F) as u8
+    }
+
+    /// True when a Service needs a key for access.
     pub fn requires_key(&self) -> bool {
-        self.attribute & 0x01 == 0
+        self.service_attribute() & 0x01 == 0
     }
 }
 
-/// One System and its Areas and Services.
+/// One System and its Nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SystemProfile {
-    /// System Code.
+    /// System Code. Not a Node Code.
     pub code: u16,
-    /// DES system key used for Authentication1 key derivation.
-    pub key: [u8; 8],
-    /// Areas in the System.
-    pub areas: Vec<AreaProfile, MAX_AREAS>,
-    /// Services in the System.
-    pub services: Vec<ServiceProfile, MAX_SERVICES>,
+    /// IDm of this System.
+    pub idm: [u8; 8],
+    /// PMm of this System.
+    pub pmm: [u8; 8],
+    /// Nodes, ordered by Node Code.
+    pub nodes: Vec<NodeEntry, MAX_NODES>,
+    /// Block pool shared by the Services.
+    pub blocks: Vec<[u8; BLOCK_SIZE], MAX_TOTAL_BLOCKS>,
 }
 
 impl SystemProfile {
-    /// Looks up a Service by its full Service Code.
-    pub fn service(&self, code: u16) -> Option<&ServiceProfile> {
-        self.services.iter().find(|service| service.code == code)
+    /// Looks up a Node by Node Code.
+    pub fn node(&self, code: u16) -> Option<&NodeEntry> {
+        self.nodes
+            .binary_search_by_key(&code, |node| node.code)
+            .ok()
+            .map(|index| &self.nodes[index])
+    }
+
+    /// Looks up a Service by Service Code.
+    pub fn service(&self, code: u16) -> Option<&NodeEntry> {
+        self.node(code)
+            .filter(|node| matches!(node.kind, NodeKind::Service { .. }))
+    }
+
+    /// Looks up an Area by Area Code.
+    pub fn area(&self, code: u16) -> Option<&NodeEntry> {
+        self.node(code)
+            .filter(|node| matches!(node.kind, NodeKind::Area { .. }))
+    }
+
+    /// Looks up the System node (Node Code FFFFh).
+    pub fn system_node(&self) -> Option<&NodeEntry> {
+        self.node(SYSTEM_NODE_CODE)
+    }
+
+    /// Blocks owned by a Service.
+    pub fn service_blocks(&self, service: &NodeEntry) -> &[[u8; BLOCK_SIZE]] {
+        let NodeKind::Service {
+            block_start,
+            block_count,
+        } = service.kind
+        else {
+            panic!("node is not a service");
+        };
+        let start = block_start as usize;
+        &self.blocks[start..start + block_count as usize]
+    }
+}
+
+impl NodeEntry {
+    /// Constructs a Node from its code and metadata, deriving the kind.
+    pub fn from_code(
+        code: u16,
+        key: [u8; 8],
+        key_version: u16,
+        end_service_code: u16,
+        block_start: u8,
+        block_count: u8,
+    ) -> Option<Self> {
+        let kind = if code == SYSTEM_NODE_CODE {
+            NodeKind::System
+        } else if code & 0x3F <= 0x01 {
+            NodeKind::Area { end_service_code }
+        } else if (0x08..=0x17).contains(&(code & 0x3F)) {
+            NodeKind::Service {
+                block_start,
+                block_count,
+            }
+        } else {
+            return None;
+        };
+        Some(Self {
+            code,
+            key,
+            key_version,
+            kind,
+        })
     }
 }
 
@@ -76,10 +158,6 @@ impl SystemProfile {
 pub struct CardProfile {
     /// Format version.
     pub version: u8,
-    /// IDm.
-    pub idm: [u8; 8],
-    /// PMm.
-    pub pmm: [u8; 8],
     /// Slot-0 offset in SSC ticks.
     pub slot_offset: i16,
     /// BOOST PWM low-count.
@@ -92,48 +170,63 @@ impl CardProfile {
     /// Builds the fixed target profile used by the library tests.
     #[cfg(test)]
     pub fn target() -> Self {
+        use crate::target::{
+            TARGET_IDM, TARGET_PMM, TARGET_READ_ONLY_BLOCKS, TARGET_READ_WRITE_BLOCKS,
+            TARGET_SERVICE_READ_ONLY, TARGET_SERVICE_READ_WRITE, TARGET_SYSTEM_CODE,
+        };
+
         let mut system = SystemProfile {
-            code: crate::target::TARGET_SYSTEM_CODE,
-            key: [0u8; 8],
-            areas: Vec::new(),
-            services: Vec::new(),
-        };
-        let _ = system.areas.push(AreaProfile {
-            code: 0x0000,
-            end_service_code: 0xFFFE,
-            key: [0u8; 8],
-        });
-
-        let mut read_only = ServiceProfile {
-            code: crate::target::TARGET_SERVICE_READ_ONLY,
-            attribute: 0x0B,
-            key_version: 0x0000,
-            key: [0u8; 8],
+            code: TARGET_SYSTEM_CODE,
+            idm: TARGET_IDM,
+            pmm: TARGET_PMM,
+            nodes: Vec::new(),
             blocks: Vec::new(),
         };
-        for block in crate::target::TARGET_READ_ONLY_BLOCKS {
-            let _ = read_only.blocks.push(block);
-        }
-        let _ = system.services.push(read_only);
 
-        let mut read_write = ServiceProfile {
-            code: crate::target::TARGET_SERVICE_READ_WRITE,
-            attribute: 0x09,
-            key_version: 0x0000,
-            key: [0u8; 8],
-            blocks: Vec::new(),
-        };
-        for block in crate::target::TARGET_READ_WRITE_BLOCKS {
-            let _ = read_write.blocks.push(block);
+        let mut nodes = Vec::new();
+        let _ =
+            nodes.push(NodeEntry::from_code(SYSTEM_NODE_CODE, [0; 8], 0x0001, 0, 0, 0).unwrap());
+        let _ = nodes.push(NodeEntry::from_code(0x0000, [0; 8], 0x0001, 0xFFFE, 0, 0).unwrap());
+
+        let read_only_start = system.blocks.len() as u8;
+        for block in TARGET_READ_ONLY_BLOCKS {
+            let _ = system.blocks.push(block);
         }
-        let _ = system.services.push(read_write);
+        let _ = nodes.push(
+            NodeEntry::from_code(
+                TARGET_SERVICE_READ_ONLY,
+                [0; 8],
+                0x0000,
+                0,
+                read_only_start,
+                TARGET_READ_ONLY_BLOCKS.len() as u8,
+            )
+            .unwrap(),
+        );
+
+        let read_write_start = system.blocks.len() as u8;
+        for block in TARGET_READ_WRITE_BLOCKS {
+            let _ = system.blocks.push(block);
+        }
+        let _ = nodes.push(
+            NodeEntry::from_code(
+                TARGET_SERVICE_READ_WRITE,
+                [0; 8],
+                0x0000,
+                0,
+                read_write_start,
+                TARGET_READ_WRITE_BLOCKS.len() as u8,
+            )
+            .unwrap(),
+        );
+
+        nodes.sort_unstable_by_key(|node| node.code);
+        system.nodes = nodes;
 
         let mut systems = Vec::new();
         let _ = systems.push(system);
         Self {
             version: PROFILE_VERSION,
-            idm: crate::target::TARGET_IDM,
-            pmm: crate::target::TARGET_PMM,
             slot_offset: 0,
             pwm: 0x0400,
             systems,
