@@ -138,11 +138,15 @@ pub fn handle_authentication1(
     })
 }
 
-/// Handles Authentication2 (0x12).
+/// Handles Authentication2 (0x12). `transaction_number` is the counter
+/// carried in the Authentication2 response: 0 for a fresh session, or the
+/// last accepted transaction number when the same transaction ID is
+/// re-authenticated.
 pub fn handle_authentication2(
     request: &[u8],
     system: &SystemProfile,
     pending: &PendingAuth,
+    transaction_number: u16,
 ) -> Option<Auth2Reply> {
     let payload = request_payload(request, CMD_AUTHENTICATION2)?;
     // 0x12, IDm(8), challenge2B(8)
@@ -157,7 +161,6 @@ pub fn handle_authentication2(
         return None;
     }
 
-    let transaction_number: u16 = 1;
     let mut transaction_id = [0u8; 6];
     transaction_id.copy_from_slice(&pending.random1[2..8]);
 
@@ -283,13 +286,13 @@ mod tests {
         let mut data2 = system.idm.to_vec();
         data2.extend_from_slice(&c2b);
         let req2 = target_request(CMD_AUTHENTICATION2, &data2);
-        let reply2 = handle_authentication2(&req2, system, &reply.pending).expect("auth2");
+        let reply2 = handle_authentication2(&req2, system, &reply.pending, 0).expect("auth2");
         assert_eq!(reply2.frame[TARGET_PREAMBLE + 3], RES_AUTHENTICATION2);
         let len = reply2.frame[TARGET_PREAMBLE + 2] as usize;
         let enc = &reply2.frame[TARGET_PREAMBLE + 4..TARGET_PREAMBLE + 2 + len];
         let mut dec = [0u8; 32];
         decrypt_des_cbc_zero_iv_into(enc, &r2, &mut dec).unwrap();
-        assert_eq!(u16::from_le_bytes([dec[0], dec[1]]), 1);
+        assert_eq!(u16::from_le_bytes([dec[0], dec[1]]), 0);
         assert_eq!(&dec[2..8], &r1[2..8]);
         assert_eq!(&dec[8..16], &system.idm);
         assert_eq!(&dec[16..24], &system.pmm);

@@ -8,14 +8,14 @@ use super::authentication::{
 };
 use super::card::{
     read_without_encryption_response_for, request_response_response_for,
-    request_service_response_for, request_system_code_response_for,
+    request_service_response_for, request_system_code_response_for, reset_mode_response_for,
     search_service_code_response_for, write_without_encryption_response_for,
 };
 use super::read::read_response_for;
 use crate::command::{
     CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_POLLING, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
-    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_SEARCH_SERVICE_CODE,
-    CMD_WRITE_WITHOUT_ENCRYPTION,
+    CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE,
+    CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::MAX_FRAME;
 use crate::profile::CardProfile;
@@ -30,12 +30,32 @@ pub struct TargetReply {
     pub polling: bool,
 }
 
+/// FeliCa mode of the active System session (Table 4-1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetMode {
+    Mode0,
+    Mode1,
+    Mode2,
+}
+
+impl TargetMode {
+    fn code(self) -> u8 {
+        match self {
+            Self::Mode0 => 0,
+            Self::Mode1 => 1,
+            Self::Mode2 => 2,
+        }
+    }
+}
+
 /// A FeliCa target session with one active System.
 pub struct TargetSession {
     profile: CardProfile,
     active_system: Option<u16>,
     pending_auth: Option<PendingAuth>,
     secure: Option<SecureState>,
+    prev_tn_tid: Option<(u16, [u8; 6])>,
+    mode: TargetMode,
     rng: u64,
 }
 
@@ -54,6 +74,8 @@ impl TargetSession {
             active_system: None,
             pending_auth: None,
             secure: None,
+            prev_tn_tid: None,
+            mode: TargetMode::Mode0,
             rng,
         }
     }
@@ -78,8 +100,6 @@ impl TargetSession {
         let command = *frame.get(3)?;
 
         if command == CMD_POLLING {
-            self.pending_auth = None;
-            self.secure = None;
             if frame.len() != crate::POLL_FRAME_LEN as usize {
                 return None;
             }
@@ -92,9 +112,20 @@ impl TargetSession {
                     None
                 }
             });
-            self.active_system = selected.map(|system| system.code);
-
             let system = selected?;
+            // Selecting a System lands in Mode 0 with auth state cleared.
+            // Polling itself does not enter Mode 1; Authentication1 does.
+            // Polling is always accepted here, even for the already-selected
+            // System in Mode 1/2: this powered session persists across RF
+            // field gaps (the platform has no field-off notification), so
+            // rejecting it would wedge the emulator after an interrupted
+            // authentication, where a passive card would have reset on
+            // power loss and accepted the next Polling.
+            self.pending_auth = None;
+            self.secure = None;
+            self.prev_tn_tid = None;
+            self.mode = TargetMode::Mode0;
+            self.active_system = Some(system.code);
             let request_code = *frame.get(6)?;
             let response_system = if request_code == 0x01 {
                 system.code
@@ -119,11 +150,36 @@ impl TargetSession {
             } else {
                 [0u8; 8]
             };
-            let system_code = self.active_system?;
+            // Secure Read carries no IDm and uses the established session
+            // system. Every other command is routed by the IDm it carries:
+            // addressing another registered system switches to it in Mode 0,
+            // and an unregistered IDm draws no response.
+            let system_code = if command == CMD_READ {
+                self.active_system?
+            } else {
+                let idm: [u8; 8] = frame.get(4..12)?.try_into().ok()?;
+                let routed = self
+                    .profile
+                    .systems
+                    .iter()
+                    .find(|system| system.idm == idm)?
+                    .code;
+                if self.active_system != Some(routed) {
+                    self.pending_auth = None;
+                    self.secure = None;
+                    self.prev_tn_tid = None;
+                    self.mode = TargetMode::Mode0;
+                    self.active_system = Some(routed);
+                }
+                routed
+            };
             let system = self.profile.system(system_code)?;
             let ((frame_tx, len), polling) = match command {
                 CMD_REQUEST_SERVICE => (request_service_response_for(frame, system)?, false),
-                CMD_REQUEST_RESPONSE => (request_response_response_for(frame, system)?, false),
+                CMD_REQUEST_RESPONSE => (
+                    request_response_response_for(frame, system, self.mode.code())?,
+                    false,
+                ),
                 CMD_READ_WITHOUT_ENCRYPTION => {
                     (read_without_encryption_response_for(frame, system)?, false)
                 }
@@ -134,26 +190,52 @@ impl TargetSession {
                 CMD_SEARCH_SERVICE_CODE => {
                     (search_service_code_response_for(frame, system)?, false)
                 }
+                CMD_RESET_MODE => {
+                    let reply = reset_mode_response_for(frame, system)?;
+                    self.pending_auth = None;
+                    self.secure = None;
+                    self.prev_tn_tid = None;
+                    self.mode = TargetMode::Mode0;
+                    (reply, false)
+                }
                 CMD_WRITE_WITHOUT_ENCRYPTION => (
                     write_without_encryption_response_for(frame, &mut self.profile, system_code)?,
                     false,
                 ),
                 CMD_AUTHENTICATION1 => {
                     let reply = handle_authentication1(frame, system, random2)?;
+                    if let Some(secure) = &self.secure {
+                        self.prev_tn_tid =
+                            Some((secure.transaction_number, secure.transaction_id));
+                    }
                     self.pending_auth = Some(reply.pending);
                     self.secure = None;
+                    self.mode = TargetMode::Mode1;
                     ((reply.frame, reply.len), false)
                 }
                 CMD_AUTHENTICATION2 => {
                     let pending = self.pending_auth.as_ref()?;
-                    let reply = handle_authentication2(frame, system, pending)?;
+                    let mut tid = [0u8; 6];
+                    tid.copy_from_slice(&pending.random1[2..8]);
+                    let tn0 = match self.prev_tn_tid {
+                        Some((tn, prev_tid)) if prev_tid == tid => tn,
+                        _ => 0,
+                    };
+                    let reply = handle_authentication2(frame, system, pending, tn0)?;
                     self.pending_auth = None;
+                    self.prev_tn_tid = Some((
+                        reply.secure.transaction_number,
+                        reply.secure.transaction_id,
+                    ));
                     self.secure = Some(reply.secure);
+                    self.mode = TargetMode::Mode2;
                     ((reply.frame, reply.len), false)
                 }
                 CMD_READ => {
                     let secure = self.secure.as_mut()?;
                     let reply = read_response_for(frame, system, secure)?;
+                    self.prev_tn_tid =
+                        Some((secure.transaction_number, secure.transaction_id));
                     (reply, false)
                 }
                 _ => return None,
@@ -183,7 +265,9 @@ mod tests {
     use super::*;
     use crate::command::{
         CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
-        RES_AUTHENTICATION2, RES_READ,
+        CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE,
+        RES_AUTHENTICATION2, RES_READ, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
+        RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE,
     };
     use crate::profile::{CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile};
     use crate::secure::des::{
@@ -241,6 +325,13 @@ mod tests {
         assert!(reply.polling);
 
         let system = profile.system(0x1234).unwrap();
+        let mode_req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let mode_rep = session.handle(&mode_req).expect("request response mode0");
+        assert_eq!(
+            mode_rep.frame[TARGET_PREAMBLE + 3],
+            RES_REQUEST_RESPONSE
+        );
+        assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 12], 0x00);
         let system_key = system.system_node().unwrap().key;
         let area_key = system.area(0x0000).unwrap().key;
         let service_key = system.service(0x000B).unwrap().key;
@@ -268,6 +359,10 @@ mod tests {
         let r2 = decrypt_3des_block(&c2a, &l, &beta);
         assert_eq!(got_r1, r1);
 
+        let mode_req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let mode_rep = session.handle(&mode_req).expect("request response mode1");
+        assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 12], 0x01);
+
         let c2b = encrypt_3des_block(&r2, &alpha, &l);
         let mut data2 = system.idm.to_vec();
         data2.extend_from_slice(&c2b);
@@ -275,8 +370,12 @@ mod tests {
         let rep2 = session.handle(&req2).expect("auth2");
         assert_eq!(rep2.frame[TARGET_PREAMBLE + 3], RES_AUTHENTICATION2);
 
+        let mode_req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let mode_rep = session.handle(&mode_req).expect("request response mode2");
+        assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 12], 0x02);
+
         // secure read block 0 of service 0
-        let tn: u16 = 2;
+        let tn: u16 = 1;
         let tid = &r1[2..8];
         let mut plain = [0u8; 16]; // TN(2)+TID(6)+block_count(1)+block(2)=11 -> pad to 16
         plain[0..2].copy_from_slice(&tn.to_le_bytes());
@@ -290,8 +389,7 @@ mod tests {
         with_mac[16..].copy_from_slice(&mac);
         let mut enc = [0u8; 24];
         encrypt_des_cbc_zero_iv_into(&with_mac, &r2, &mut enc).unwrap();
-        let mut rd = system.idm.to_vec();
-        rd.extend_from_slice(&enc);
+        let rd = enc.to_vec();
         let req3 = target_request(CMD_READ, &rd);
         let rep3 = session.handle(&req3).expect("read");
         assert_eq!(rep3.frame[TARGET_PREAMBLE + 3], RES_READ);
@@ -300,12 +398,44 @@ mod tests {
         let mut rdec = [0u8; 64];
         decrypt_des_cbc_zero_iv_into(renc, &r2, &mut rdec[..renc.len()]).unwrap();
         assert!(check_packet_mac_des(&rdec[..renc.len()], RES_READ));
-        assert_eq!(rdec[0..2], tn.to_le_bytes());
+        assert_eq!(rdec[0..2], (tn + 1).to_le_bytes());
         assert_eq!(&rdec[2..8], tid);
         assert_eq!(rdec[8], 0x00); // SF1
         assert_eq!(rdec[9], 0x00); // SF2
         assert_eq!(rdec[10], 1); // block count
         assert_eq!(&rdec[11..27], &hex!("000102030405060708090a0b0c0d0e0f"));
+
+        // Polling the selected System again starts a new session: it is
+        // accepted, clears the secure state, and lands in Mode 0. (A
+        // passive card would reject this within one field-on session, but
+        // it resets on power loss between sessions, and this powered
+        // session cannot detect field gaps.)
+        let poll_again = crate::poll_frame(0x1234, 0);
+        let poll_rep = session.handle(&poll_again).expect("poll again");
+        assert!(poll_rep.polling);
+        let mode_req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let mode_rep = session
+            .handle(&mode_req)
+            .expect("request response mode0 after repoll");
+        assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 12], 0x00);
+
+        // The previous secure session is gone, so a secure Read now draws
+        // no response even with the next transaction number.
+        let tn2: u16 = 3;
+        let mut plain2 = [0u8; 16];
+        plain2[0..2].copy_from_slice(&tn2.to_le_bytes());
+        plain2[2..8].copy_from_slice(tid);
+        plain2[8] = 1; // block count
+        plain2[9] = 0x80; // 2-byte element, access mode 0, service order 0
+        plain2[10] = 0x01; // block number 1
+        let mac2 = calculate_command_mac_des(CMD_READ, &plain2).unwrap();
+        let mut with_mac2 = [0u8; 24];
+        with_mac2[..16].copy_from_slice(&plain2);
+        with_mac2[16..].copy_from_slice(&mac2);
+        let mut enc2 = [0u8; 24];
+        encrypt_des_cbc_zero_iv_into(&with_mac2, &r2, &mut enc2).unwrap();
+        let req4 = target_request(CMD_READ, &enc2);
+        assert!(session.handle(&req4).is_none());
     }
 
     #[test]
@@ -329,6 +459,68 @@ mod tests {
             crate::RES_READ_WITHOUT_ENCRYPTION
         );
         assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 0x01);
-        assert_eq!(rep.frame[TARGET_PREAMBLE + 13], 0xA6);
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 13], 0xA5);
+    }
+
+    #[test]
+    fn idm_routed_commands_answer_without_poll() {
+        let profile = keyed_profile();
+        let system = profile.system(0x1234).unwrap().clone();
+        let mut session = TargetSession::new(profile);
+
+        // Request Service for an unregistered node in the addressed system
+        // answers with key version FFFFh even before any Polling.
+        let mut data = system.idm.to_vec();
+        data.push(1);
+        data.extend_from_slice(&0x0009u16.to_le_bytes());
+        let req = target_request(CMD_REQUEST_SERVICE, &data);
+        let rep = session.handle(&req).expect("request service");
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_REQUEST_SERVICE);
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 1);
+        assert_eq!(
+            &rep.frame[TARGET_PREAMBLE + 13..TARGET_PREAMBLE + 15],
+            &[0xFF, 0xFF]
+        );
+
+        // Request System Code answers with the addressed system's IDm.
+        let req = target_request(CMD_REQUEST_SYSTEM_CODE, &system.idm);
+        let rep = session.handle(&req).expect("request system code");
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_REQUEST_SYSTEM_CODE);
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 1);
+        assert_eq!(
+            &rep.frame[TARGET_PREAMBLE + 13..TARGET_PREAMBLE + 15],
+            &[0x12, 0x34]
+        );
+
+        // Request Response reports Mode 0 before any Polling.
+        let req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let rep = session.handle(&req).expect("request response");
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_REQUEST_RESPONSE);
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 0x00);
+
+        // An unregistered IDm draws no response.
+        let mut foreign = system.idm;
+        foreign[7] ^= 0xFF;
+        let req = target_request(CMD_REQUEST_SYSTEM_CODE, &foreign);
+        assert!(session.handle(&req).is_none());
+    }
+
+    #[test]
+    fn reset_mode_returns_session_to_mode0() {
+        let profile = keyed_profile();
+        let system = profile.system(0x1234).unwrap().clone();
+        let mut session = TargetSession::new(profile);
+
+        let poll = crate::poll_frame(0x1234, 0);
+        session.handle(&poll).expect("poll");
+
+        let req = target_request(CMD_RESET_MODE, &system.idm);
+        let rep = session.handle(&req).expect("reset mode");
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_RESET_MODE);
+        assert_eq!(&rep.frame[TARGET_PREAMBLE + 12..TARGET_PREAMBLE + 14], &[0x00, 0x00]);
+
+        let req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
+        let rep = session.handle(&req).expect("request response");
+        assert_eq!(rep.frame[TARGET_PREAMBLE + 12], 0x00);
     }
 }

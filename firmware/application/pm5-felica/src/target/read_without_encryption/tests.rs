@@ -86,7 +86,7 @@ fn read_without_encryption_reports_an_unknown_block() {
 fn read_without_encryption_reports_an_unknown_service() {
     let mut extra = TARGET_IDM.to_vec();
     extra.push(1);
-    extra.extend_from_slice(&0x1234u16.to_le_bytes());
+    extra.extend_from_slice(&0x0109u16.to_le_bytes());
     extra.push(1);
     extra.extend_from_slice(&[0x80, 0x00]);
     let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &extra);
