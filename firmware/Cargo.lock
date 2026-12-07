@@ -434,6 +434,7 @@ dependencies = [
 name = "pm5-firmware"
 version = "0.1.0"
 dependencies = [
+ "panic-halt",
  "pm5-app",
  "pm5-system",
 ]
@@ -469,7 +470,6 @@ dependencies = [
  "cortex-m-rt",
  "crc",
  "heapless",
- "panic-halt",
  "pm5-fpga-sys",
  "pm5-platform-api",
 ]

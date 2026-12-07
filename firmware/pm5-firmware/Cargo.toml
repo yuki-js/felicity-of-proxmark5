@@ -10,5 +10,6 @@ name = "felicity-pm5"
 path = "src/main.rs"
 
 [dependencies]
+panic-halt = "1.0"
 pm5-app = { workspace = true }
 pm5-system = { workspace = true }
