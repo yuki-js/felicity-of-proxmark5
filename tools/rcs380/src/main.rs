@@ -36,9 +36,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         "raw-batch" => raw::raw_batch(&args[1..]),
         "selftest" => selftest::selftest(),
         "request-service" => diagnostics::request_service(),
-        "read" => diagnostics::read(),
-        "dump" => card::dump(),
-        "auth-dump" => auth::dump(args.get(1).map(String::as_str).unwrap_or("data/felica-keys")),
+        "read" => {
+            eprintln!(
+                "warning: 'read' is deprecated; use 'raw'/'raw-batch'/'raw-session' with assembled packets"
+            );
+            diagnostics::read()
+        }
+        "dump" => {
+            eprintln!(
+                "warning: 'dump' is deprecated; use 'raw'/'raw-batch'/'raw-session' with assembled packets"
+            );
+            card::dump()
+        }
+        "auth-dump" => {
+            eprintln!(
+                "warning: 'auth-dump' is deprecated; use 'raw'/'raw-batch'/'raw-session' with assembled packets"
+            );
+            auth::dump(args.get(1).map(String::as_str).unwrap_or("data/felica-keys"))
+        }
+        "raw-session" => raw::session(),
         _ => {
             usage();
             Ok(())
@@ -77,7 +93,7 @@ fn parse_seconds(args: &[String], index: usize, default: u64) -> Result<u64, Box
 
 fn usage() {
     eprintln!(
-        "usage: rcs380 [--usb <bus:addr>] <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|selftest|request-service|read|dump|auth-dump [keys_dir]>"
+        "usage: rcs380 [--usb <bus:addr>] <info|carrier [seconds]|poll [seconds]|emulate|poll-target|field [seconds]|raw <hex bytes>|raw-batch <hex> [<hex> ...]|raw-session|selftest|request-service|read|dump|auth-dump [keys_dir]>"
     );
     eprintln!();
     eprintln!("  --usb <bus:addr>  select RC-S380 by USB bus/device (example: 001:017)");
@@ -95,7 +111,16 @@ fn usage() {
     eprintln!("  raw-batch <hex>.. send several raw packets over one Port-100 session");
     eprintln!("  selftest          check the PM5 FeliCa target profile in one session");
     eprintln!("  request-service   poll and request key versions for profile services 000B/0009");
-    eprintln!("  read              poll and read block 0 of profile service 0009");
-    eprintln!("  dump              enumerate systems, services, and readable blocks");
-    eprintln!("  auth-dump [dir]   authenticate with the JSONL keys and read blocks");
+    eprintln!(
+        "  read              poll and read block 0 of profile service 0009 (deprecated; use raw/raw-session with assembled packets)"
+    );
+    eprintln!(
+        "  dump              enumerate systems, services, and readable blocks (deprecated; use raw/raw-session with assembled packets)"
+    );
+    eprintln!(
+        "  auth-dump [dir]   authenticate with the JSONL keys and read blocks (deprecated; use raw-session with assembled packets)"
+    );
+    eprintln!(
+        "  raw-session       send hex packets from stdin in one RF-on session until EOF"
+    );
 }
