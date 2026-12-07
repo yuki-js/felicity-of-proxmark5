@@ -48,6 +48,7 @@ jobs:
             host/pm5flash.exe
             host/pm5proxy.exe
           if-no-files-found: error
+          retention-days: 3
 
   windows-rcs380-build:
     name: RC-S380 tool build
@@ -81,3 +82,4 @@ jobs:
           name: rcs380-exe
           path: tools/rcs380/target/debug/rcs380.exe
           if-no-files-found: error
+          retention-days: 3

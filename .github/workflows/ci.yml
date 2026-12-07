@@ -52,6 +52,7 @@ jobs:
             host/pm5flash
             host/pm5proxy
           if-no-files-found: error
+          retention-days: 3
 
   firmware-host-test:
     name: Firmware host tests
@@ -127,6 +128,7 @@ jobs:
           name: felicity-pm5-bin
           path: firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
           if-no-files-found: error
+          retention-days: 3
 
   rcs380-test:
     name: RC-S380 tool tests
@@ -164,3 +166,4 @@ jobs:
           name: rcs380-bin
           path: tools/rcs380/target/debug/rcs380
           if-no-files-found: error
+          retention-days: 3
