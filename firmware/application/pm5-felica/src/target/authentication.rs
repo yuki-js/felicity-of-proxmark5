@@ -81,8 +81,12 @@ pub fn handle_authentication1(
     if payload.len() != challenge_end {
         return None;
     }
+    // A card draws no response when either list is empty.
+    if area_count == 0 || service_count == 0 {
+        return None;
+    }
 
-    let mut area_keys: [[u8; 8]; 8] = [[0u8; 8]; 8];
+    let mut area_keys: [[u8; 8]; 16] = [[0u8; 8]; 16];
     if area_count > area_keys.len() {
         return None;
     }
@@ -298,5 +302,82 @@ mod tests {
         assert_eq!(&dec[16..24], &system.pmm);
         assert!(check_packet_mac_des(&dec, RES_AUTHENTICATION2));
         assert_eq!(reply2.secure.session_key, r2);
+    }
+
+    fn auth1_request(system: &SystemProfile, areas: &[u16], services: &[u16]) -> std::vec::Vec<u8> {
+        let mut data = system.idm.to_vec();
+        data.push(areas.len() as u8);
+        for area in areas {
+            data.extend_from_slice(&area.to_le_bytes());
+        }
+        data.push(services.len() as u8);
+        for service in services {
+            data.extend_from_slice(&service.to_le_bytes());
+        }
+        data.extend_from_slice(&[0xAAu8; 8]);
+        target_request(CMD_AUTHENTICATION1, &data)
+    }
+
+    #[test]
+    fn auth1_rejects_empty_area_or_service_lists() {
+        let profile = keyed_profile();
+        let system = profile.system(0x1234).unwrap();
+        for (areas, services) in [
+            (&[][..], &[][..]),
+            (&[0x0000][..], &[][..]),
+            (&[][..], &[0x000B][..]),
+        ] {
+            let request = auth1_request(system, areas, services);
+            assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
+        }
+    }
+
+    #[test]
+    fn auth1_accepts_any_existing_area_list() {
+        let mut profile = keyed_profile();
+        profile.systems[0]
+            .nodes
+            .push(NodeEntry::from_code(0x0001, hex!("FFEEDDCCBBAA9988"), 0x0001, 0xFFFE, 0, 0).unwrap())
+            .unwrap();
+        profile.systems[0]
+            .nodes
+            .push(NodeEntry::from_code(0x4300, hex!("FFEEDDCCBBAA9988"), 0x0001, 0x43FF, 0, 0).unwrap())
+            .unwrap();
+        profile.systems[0].nodes.sort_unstable_by_key(|node| node.code);
+        let system = profile.system(0x1234).unwrap();
+
+        // Partial, reordered, and unrelated Area lists are accepted: the
+        // keys are derived from the listed Areas in the listed order.
+        for areas in [
+            &[0x0000][..],
+            &[0x0001][..],
+            &[0x0001, 0x0000][..],
+            &[0x0000, 0x0001][..],
+            &[0x4300][..],
+        ] {
+            let request = auth1_request(system, areas, &[0x000B]);
+            assert!(
+                handle_authentication1(&request, system, [0x22; 8]).is_some(),
+                "areas {areas:?} must be accepted"
+            );
+        }
+
+        // Nonexistent Areas and Services draw no response.
+        let request = auth1_request(system, &[0x9980], &[0x000B]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
+        let request = auth1_request(system, &[0x0000], &[0x9998]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
+    }
+
+    #[test]
+    fn auth1_area_count_limit_is_sixteen() {
+        let profile = keyed_profile();
+        let system = profile.system(0x1234).unwrap();
+
+        let request = auth1_request(system, &[0x0000u16; 16], &[0x000B]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_some());
+
+        let request = auth1_request(system, &[0x0000u16; 17], &[0x000B]);
+        assert!(handle_authentication1(&request, system, [0x22; 8]).is_none());
     }
 }
