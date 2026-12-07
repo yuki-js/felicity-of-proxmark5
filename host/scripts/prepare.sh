@@ -12,11 +12,6 @@ SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout
 
 mkdir -p "$OPENCODE_DIR"
 
-cleanup() {
-  rm -f "$DEVPOD_KC" "$ADMIN_KC"
-}
-trap cleanup EXIT
-
 TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
 KUBECONFIG="$DEVPOD_KC" kubectl config set-cluster local \
   --server=https://10.96.0.1:443 --insecure-skip-tls-verify=true >/dev/null

@@ -4,7 +4,7 @@
 # This script only hides repeated SSH options and target. It does not add
 # permissions. Callers must obey AGENTS.md and
 # docs/for-ai-agents/dejima-access.md: no kubectl exec, no kubectl cp, and no
-# commands inside dejima beyond the explicitly allowed SSH commands.
+# direct ssh.
 set -euo pipefail
 
 SSH_TARGET=${SSH_TARGET:-user@dejima.aok.svc.cluster.local}
