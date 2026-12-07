@@ -552,7 +552,9 @@ mod tests {
         let poll = crate::poll_frame(0x1234, 0);
         session.handle(&poll).expect("poll");
 
-        let req = target_request(CMD_RESET_MODE, &system.idm);
+        let mut reset_data = system.idm.to_vec();
+        reset_data.extend_from_slice(&[0x00, 0x00]);
+        let req = target_request(CMD_RESET_MODE, &reset_data);
         let rep = session.handle(&req).expect("reset mode");
         assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_RESET_MODE);
         assert_eq!(&rep.frame[TARGET_PREAMBLE + 12..TARGET_PREAMBLE + 14], &[0x00, 0x00]);

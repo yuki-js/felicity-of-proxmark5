@@ -71,7 +71,9 @@ pub fn reset_mode_response_for(
     system: &SystemProfile,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_RESET_MODE)?;
-    if payload.len() != 9 || payload[1..9] != system.idm {
+    // Command packet: command code, IDm, and two reserved bytes. The
+    // reserved bytes are ignored, as on a card.
+    if payload.len() != 11 || payload[1..9] != system.idm {
         return None;
     }
 
@@ -624,15 +626,21 @@ mod tests {
     fn reset_mode_reports_ok_and_rejects_foreign_idm() {
         let profile = CardProfile::target();
         let system = profile.system(0x0123).unwrap();
-        let request = target_request(CMD_RESET_MODE, &target_data(&[]));
+        let request = target_request(CMD_RESET_MODE, &target_data(&[0x00, 0x00]));
         let (resp, len) = reset_mode_response_for(&request, system).unwrap();
         let body = resp_body(&resp, len, RES_RESET_MODE);
         assert_eq!(&body[1..9], &system.idm);
         assert_eq!(&body[9..11], &[0x00, 0x00]);
 
+        // Without the two reserved bytes the packet length is wrong.
+        let request = target_request(CMD_RESET_MODE, &target_data(&[]));
+        assert!(reset_mode_response_for(&request, system).is_none());
+
         let mut idm = system.idm;
         idm[7] ^= 0xff;
-        let request = target_request(CMD_RESET_MODE, &idm);
+        let mut data = idm.to_vec();
+        data.extend_from_slice(&[0x00, 0x00]);
+        let request = target_request(CMD_RESET_MODE, &data);
         assert!(reset_mode_response_for(&request, system).is_none());
     }
 }
