@@ -1,2 +1,5 @@
+[build]
+target-dir = "/tmp/opencode/felicity-pm5-firmware-target"
+
 [target.thumbv7em-none-eabi]
 rustflags = ["-C", "link-arg=-Tlink.x"]

@@ -82,8 +82,10 @@ rustup target add thumbv7em-none-eabi
 make build
 ```
 
-The output is `target/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked
-at `0x08004000`.
+The output location follows `.cargo/config.toml` (`build.target-dir`; default
+`/tmp/opencode/felicity-pm5-firmware-target`), producing
+`<target-dir>/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked at
+`0x08004000`.
 
 ## Test
 
