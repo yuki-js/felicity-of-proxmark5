@@ -11,7 +11,6 @@ mod profile_flash;
 mod vector;
 
 use core::sync::atomic::{AtomicBool, Ordering};
-use panic_halt as _;
 use pm5_platform_api::{
     Battery, BatteryStatus, Button, Bwm, Clock, FelicaTarget, Fpga, FpgaInfo, Iso18092, Led, Leds,
     Platform, Power, ProfileFlash, Reboot, SscCapture, Usb,
