@@ -1,6 +1,7 @@
 //! One-shot raw FeliCa packets over the Port-100 initiator path.
 
 use std::error::Error;
+use std::io::{BufRead, Write};
 
 use crate::reader::{open_device, remote_target_212f};
 
@@ -69,4 +70,42 @@ pub(crate) fn raw_batch(args: &[String]) -> Result<(), Box<dyn Error>> {
         );
     }
     Ok(())
+}
+
+/// Sends hex packets read from stdin, one per line, in a single RF-on
+/// session until EOF. Blank lines and lines starting with `#` are skipped.
+/// The RF field is switched on once at the start and off again when stdin
+/// reaches EOF or a transceive fails, so a passive card keeps its session
+/// state across packets sent through this command. Packets are assembled
+/// by the caller (for example a Python script) and fed in as hex.
+pub(crate) fn session() -> Result<(), Box<dyn Error>> {
+    let mut device = open_device()?;
+    let target = remote_target_212f()?;
+    device.chipset().switch_rf(true)?;
+    let result = (|| {
+        let stdin = std::io::stdin();
+        for line in stdin.lock().lines() {
+            let line = line?;
+            let hex_bytes: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+            if hex_bytes.is_empty() || hex_bytes.starts_with('#') {
+                continue;
+            }
+            let bytes = hex::decode(&hex_bytes)?;
+            if bytes.is_empty() {
+                continue;
+            }
+            println!("tx ({} bytes): {}", bytes.len(), hex::encode(&bytes));
+            std::io::stdout().flush()?;
+            let response = device.transceive(&target, &bytes, Some(RAW_TIMEOUT_MS))?;
+            println!(
+                "rx ({} bytes): {}",
+                response.len(),
+                hex::encode(&response)
+            );
+            std::io::stdout().flush()?;
+        }
+        Ok(())
+    })();
+    let _ = device.chipset().switch_rf(false);
+    result
 }

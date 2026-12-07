@@ -56,15 +56,37 @@ user or container that runs it.
 # Poll and request key versions for profile services 000B and 0009
 ./target/release/rcs380 request-service
 
-# Poll and read block 0 of profile service 0009
+# Poll and read block 0 of profile service 0009 (deprecated; use raw/raw-session with assembled packets)
 ./target/release/rcs380 read
 
-# Enumerate systems, services, and readable blocks
+# Enumerate systems, services, and readable blocks (deprecated; use raw/raw-session with assembled packets)
 ./target/release/rcs380 dump
 
-# Authenticate with JSONL keys and read keyed blocks
+# Authenticate with JSONL keys and read keyed blocks (deprecated; use raw-session with assembled packets)
 ./target/release/rcs380 auth-dump data/felica-keys
 ```
+
+## Interactive raw session
+
+`raw-session` switches the RF field on once, then sends hex packets read
+from stdin, one per line, printing each response before reading the next
+line. Blank lines and lines starting with `#` are skipped. Standard input
+reaching EOF (or a failed transceive) switches the field off again.
+
+Assemble packets yourself (for example with a Python script) and feed them
+to `raw-session` interactively or from a pipe:
+
+```bash
+printf '%s\n' 060089180000 0a0401130300e2232603 \
+  | ./target/release/rcs380 --usb 001:018 raw-session
+```
+
+Keeping the field on within one session preserves a passive card's
+session state across packets, so interactive sequences whose next packet
+depends on the previous response (for example Authentication1, then
+Authentication2 built from its Challenge2A) can be driven step by step
+while the session stays alive. `raw` and `raw-batch` toggle the field per
+packet and cannot carry such a session on a passive card.
 
 `--usb <bus:addr>` selects the RC-S380 by USB bus and device address. If
 `--usb` is not given, `RCS380_USB` is used when it is set. If neither is set,
