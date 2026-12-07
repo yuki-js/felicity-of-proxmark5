@@ -50,9 +50,12 @@ kubeconfigs after `pm5ctl` reaches the proxy. It never uses `kubectl exec` or
 
 ```bash
 ./host/scripts/prepare.sh
-./host/scripts/flash.sh firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
+./host/scripts/flash.sh
 ./host/scripts/dssh.sh '/tmp/rcs380 poll 10'
 ```
+
+`flash.sh` resolves the firmware image from `firmware/.cargo/config.toml`
+(`build.target-dir`) when no image path is given.
 
 `prepare.sh` is idempotent. `flash.sh` restarts the proxy after each USB
 re-enumeration. `prepare.sh` needs `kubectl`, `ssh`, `scp`, `go`, and `cargo`.

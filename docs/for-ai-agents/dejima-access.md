@@ -185,15 +185,20 @@ Build the image and keep the last known-good image before writing:
 ```bash
 cd firmware
 make build
-cp target/thumbv7em-none-eabi/release/felicity-pm5.bin \
+TARGET_DIR=$(python3 -c "import tomllib,pathlib; p=pathlib.Path('.cargo/config.toml'); print((tomllib.loads(p.read_text()).get('build',{}).get('target-dir','target')) if p.exists() else 'target')")
+cp "$TARGET_DIR/thumbv7em-none-eabi/release/felicity-pm5.bin" \
   /tmp/opencode/felicity-pm5-known-good.bin
 ```
 
 Then run:
 
 ```bash
-./host/scripts/flash.sh firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
+./host/scripts/flash.sh
 ```
+
+When an image path is given, `flash.sh` uses it. When no path is given, it
+resolves the target directory from `firmware/.cargo/config.toml`
+(`build.target-dir`) and uses the release image in that directory.
 
 `flash.sh` uses `prepare.sh` for the initial bring-up, then uses
 `reconnect.sh` after bootrom re-enumeration and after the flash reset. It runs

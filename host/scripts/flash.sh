@@ -4,7 +4,21 @@
 set -euo pipefail
 
 OPENCODE_DIR=/tmp/opencode
-IMAGE=${1:-"$PWD/firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin"}
+
+resolve_target_dir() {
+  if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+    printf '%s\n' "$CARGO_TARGET_DIR"
+    return
+  fi
+  python3 -c "import tomllib,pathlib; p=pathlib.Path('$PWD/firmware/.cargo/config.toml'); print((tomllib.loads(p.read_text()).get('build',{}).get('target-dir','target')) if p.exists() else 'target')"
+}
+
+TARGET_DIR=$(resolve_target_dir)
+case "$TARGET_DIR" in
+  /*) ;;
+  *) TARGET_DIR="$PWD/firmware/$TARGET_DIR" ;;
+esac
+IMAGE=${1:-"$TARGET_DIR/thumbv7em-none-eabi/release/felicity-pm5.bin"}
 SSH_TARGET=user@dejima.aok.svc.cluster.local
 SSH_PORT=22
 SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p "$SSH_PORT")

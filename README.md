@@ -93,8 +93,10 @@ make test
 make build
 ```
 
-`make build` builds `pm5-firmware` and produces
-`firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked at
+`make build` builds `pm5-firmware`. The output location follows
+`firmware/.cargo/config.toml` (`build.target-dir`; default
+`/tmp/opencode/felicity-pm5-firmware-target`), producing
+`<target-dir>/thumbv7em-none-eabi/release/felicity-pm5.bin`, linked at
 `0x08004000`.
 
 Once a firmware is flashed and the proxy is running:
