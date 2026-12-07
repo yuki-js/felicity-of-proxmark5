@@ -112,7 +112,9 @@ fn process_read(
         );
     }
     let block_count = cmd_payload[0] as usize;
-    if block_count == 0 || block_count > MAX_READ_BLOCKS {
+    // The encrypted response length byte limits a successful secure Read
+    // response to fourteen Blocks.
+    if block_count == 0 || block_count > MAX_READ_BLOCKS.min(14) {
         return (
             STATUS_FLAG1_GENERAL,
             STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK,

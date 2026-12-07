@@ -27,9 +27,9 @@ pub const STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER: u8 = 0xa8;
 /// (U-MAN 4.4.5).
 pub const MAX_READ_SERVICES: usize = 16;
 /// Maximum Number of Block this target returns in one Read Without
-/// Encryption response. Eight 16-byte Blocks keep the whole target frame
+/// Encryption response. Fifteen 16-byte Blocks keep the whole target frame
 /// inside [`MAX_FRAME`](crate::MAX_FRAME).
-pub const MAX_READ_BLOCKS: usize = 8;
+pub const MAX_READ_BLOCKS: usize = 15;
 
 #[cfg(test)]
 mod tests;

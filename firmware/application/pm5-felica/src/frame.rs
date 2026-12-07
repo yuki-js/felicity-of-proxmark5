@@ -4,8 +4,9 @@
 
 use crate::crc::crc16_xmodem;
 
-/// Maximum RF frame size, including sync, length, data, and CRC.
-pub const MAX_FRAME: usize = 260;
+/// Maximum frame buffer size, including the target preamble and trailer
+/// when present: sync, length, data, and CRC fit inside this bound.
+pub const MAX_FRAME: usize = 272;
 /// FeliCa sync pattern.
 pub const SYNC: u16 = 0xb24d;
 
@@ -16,9 +17,14 @@ pub const TARGET_TRAILER: usize = 2;
 /// Frame bytes with no response data: sync 2, length 1, response code 1,
 /// IDm 8, and CRC 2.
 pub const TARGET_FRAME_OVERHEAD: usize = 14;
-/// Maximum response data that fits in one target frame.
+/// Maximum response data that fits in one target frame, also bounded by the
+/// one-byte LEN field (`data.len() + 10` must fit in a `u8`).
 pub const TARGET_MAX_DATA: usize =
-    MAX_FRAME - TARGET_PREAMBLE - TARGET_TRAILER - TARGET_FRAME_OVERHEAD;
+    if MAX_FRAME - TARGET_PREAMBLE - TARGET_TRAILER - TARGET_FRAME_OVERHEAD < 0xFF - 10 {
+        MAX_FRAME - TARGET_PREAMBLE - TARGET_TRAILER - TARGET_FRAME_OVERHEAD
+    } else {
+        0xFF - 10
+    };
 
 /// Writes one FeliCa response frame at `offset`.
 ///

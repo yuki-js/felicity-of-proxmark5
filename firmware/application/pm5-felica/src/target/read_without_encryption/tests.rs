@@ -62,6 +62,29 @@ fn read_without_encryption_reads_two_and_three_byte_elements() {
 }
 
 #[test]
+fn read_without_encryption_reads_nine_blocks() {
+    let mut extra = TARGET_IDM.to_vec();
+    extra.push(1);
+    extra.extend_from_slice(&TARGET_SERVICE_READ_ONLY.to_le_bytes());
+    extra.push(9);
+    for block in [0u8, 1, 0, 1, 0, 1, 0, 1, 0] {
+        extra.extend_from_slice(&[0x80, block]);
+    }
+    let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &extra);
+
+    let (tx, len) =
+        response(&request).expect("read without encryption response");
+
+    assert_eq!(len, TARGET_PREAMBLE + 161 + TARGET_TRAILER);
+    assert_eq!(tx[18], STATUS_FLAG1_OK);
+    assert_eq!(tx[19], STATUS_FLAG2_OK);
+    assert_eq!(tx[20], 9);
+    assert_eq!(&tx[21..37], &TARGET_READ_ONLY_BLOCKS[0]);
+    assert_eq!(&tx[149..165], &TARGET_READ_ONLY_BLOCKS[0]);
+    assert_eq!(crc16_xmodem(&tx[8..8 + 159]), 0);
+}
+
+#[test]
 fn read_without_encryption_reports_an_unknown_block() {
     let mut extra = TARGET_IDM.to_vec();
     extra.push(1);
@@ -146,7 +169,7 @@ fn read_without_encryption_reports_out_of_range_counts() {
     let mut too_many_blocks = TARGET_IDM.to_vec();
     too_many_blocks.push(1);
     too_many_blocks.extend_from_slice(&TARGET_SERVICE_READ_WRITE.to_le_bytes());
-    too_many_blocks.push(9);
+    too_many_blocks.push(16);
     let request = target_request(CMD_READ_WITHOUT_ENCRYPTION, &too_many_blocks);
     let (tx, _) =
         response(&request).expect("read without encryption response");
