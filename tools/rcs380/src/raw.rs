@@ -97,11 +97,7 @@ pub(crate) fn session() -> Result<(), Box<dyn Error>> {
             println!("tx ({} bytes): {}", bytes.len(), hex::encode(&bytes));
             std::io::stdout().flush()?;
             let response = device.transceive(&target, &bytes, Some(RAW_TIMEOUT_MS))?;
-            println!(
-                "rx ({} bytes): {}",
-                response.len(),
-                hex::encode(&response)
-            );
+            println!("rx ({} bytes): {}", response.len(), hex::encode(&response));
             std::io::stdout().flush()?;
         }
         Ok(())

@@ -90,11 +90,11 @@ pub fn handle_authentication1(
     if area_count > area_keys.len() {
         return None;
     }
-    for i in 0..area_count {
+    for (i, area_key) in area_keys.iter_mut().enumerate().take(area_count) {
         let off = 10 + i * 2;
         let code = u16::from_le_bytes([payload[off], payload[off + 1]]);
         let area = system.area(code)?;
-        area_keys[i] = area.key;
+        *area_key = area.key;
     }
 
     let mut service_keys: [[u8; 8]; 16] = [[0u8; 8]; 16];
@@ -207,13 +207,15 @@ fn ct_eq(a: &[u8; 8], b: &[u8; 8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::{CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile};
+    use crate::TARGET_PREAMBLE;
+    use crate::profile::{
+        CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile,
+    };
     use crate::secure::des::{
         check_packet_mac_des, decrypt_3des_block, decrypt_des_cbc_zero_iv_into, encrypt_3des_block,
         encrypt_des_block,
     };
     use crate::test_support::target_request;
-    use crate::TARGET_PREAMBLE;
     use heapless::Vec;
     use hex_literal::hex;
 
@@ -229,15 +231,11 @@ mod tests {
         let _ = system.nodes.push(
             NodeEntry::from_code(0x0000, hex!("8899AABBCCDDEEFF"), 0x0001, 0xFFFE, 0, 0).unwrap(),
         );
+        let _ = system.blocks.push(hex!("000102030405060708090a0b0c0d0e0f"));
+        let _ = system.blocks.push(hex!("101112131415161718191a1b1c1d1e1f"));
         let _ = system
-            .blocks
-            .push(hex!("000102030405060708090a0b0c0d0e0f"));
-        let _ = system
-            .blocks
-            .push(hex!("101112131415161718191a1b1c1d1e1f"));
-        let _ = system.nodes.push(
-            NodeEntry::from_code(0x000B, hex!("FFEEDDCCBBAA9988"), 0x0001, 0, 0, 2).unwrap(),
-        );
+            .nodes
+            .push(NodeEntry::from_code(0x000B, hex!("FFEEDDCCBBAA9988"), 0x0001, 0, 0, 2).unwrap());
         let _ = system.nodes.push(
             NodeEntry::from_code(SYSTEM_NODE_CODE, hex!("0011223344556677"), 0x0001, 0, 0, 0)
                 .unwrap(),
@@ -340,13 +338,21 @@ mod tests {
         let mut profile = keyed_profile();
         profile.systems[0]
             .nodes
-            .push(NodeEntry::from_code(0x0001, hex!("FFEEDDCCBBAA9988"), 0x0001, 0xFFFE, 0, 0).unwrap())
+            .push(
+                NodeEntry::from_code(0x0001, hex!("FFEEDDCCBBAA9988"), 0x0001, 0xFFFE, 0, 0)
+                    .unwrap(),
+            )
             .unwrap();
         profile.systems[0]
             .nodes
-            .push(NodeEntry::from_code(0x4300, hex!("FFEEDDCCBBAA9988"), 0x0001, 0x43FF, 0, 0).unwrap())
+            .push(
+                NodeEntry::from_code(0x4300, hex!("FFEEDDCCBBAA9988"), 0x0001, 0x43FF, 0, 0)
+                    .unwrap(),
+            )
             .unwrap();
-        profile.systems[0].nodes.sort_unstable_by_key(|node| node.code);
+        profile.systems[0]
+            .nodes
+            .sort_unstable_by_key(|node| node.code);
         let system = profile.system(0x1234).unwrap();
 
         // Partial, reordered, and unrelated Area lists are accepted: the

@@ -52,7 +52,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             eprintln!(
                 "warning: 'auth-dump' is deprecated; use 'raw'/'raw-batch'/'raw-session' with assembled packets"
             );
-            auth::dump(args.get(1).map(String::as_str).unwrap_or("data/felica-keys"))
+            auth::dump(
+                args.get(1)
+                    .map(String::as_str)
+                    .unwrap_or("data/felica-keys"),
+            )
         }
         "raw-session" => raw::session(),
         _ => {
@@ -62,7 +66,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn parse_global_args(args: &[String]) -> Result<(Option<UsbSelector>, Vec<String>), Box<dyn Error>> {
+fn parse_global_args(
+    args: &[String],
+) -> Result<(Option<UsbSelector>, Vec<String>), Box<dyn Error>> {
     let mut selector = None;
     let mut remaining = Vec::with_capacity(args.len());
     let mut i = 0;
@@ -120,7 +126,5 @@ fn usage() {
     eprintln!(
         "  auth-dump [dir]   authenticate with the JSONL keys and read blocks (deprecated; use raw-session with assembled packets)"
     );
-    eprintln!(
-        "  raw-session       send hex packets from stdin in one RF-on session until EOF"
-    );
+    eprintln!("  raw-session       send hex packets from stdin in one RF-on session until EOF");
 }

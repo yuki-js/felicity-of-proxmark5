@@ -16,12 +16,12 @@ pub(crate) const DMA1MUX_CHANNEL1_BASE: usize = DMA1_BASE + 0x104;
 /// `tmr_type` from the vendor headers.
 pub(crate) const SPI3_STS: usize = SPI3_BASE + 0x08;
 pub(crate) const SPI3_DT: usize = SPI3_BASE + 0x0C;
-pub(crate) const SSC_CTRL1: usize = SPI4_BASE + 0x00;
+pub(crate) const SSC_CTRL1: usize = SPI4_BASE;
 pub(crate) const SSC_STS: usize = SPI4_BASE + 0x08;
 pub(crate) const SSC_DT: usize = SPI4_BASE + 0x0C;
-pub(crate) const DMA_STS: usize = DMA1_BASE + 0x00;
+pub(crate) const DMA_STS: usize = DMA1_BASE;
 pub(crate) const DMA_CLR: usize = DMA1_BASE + 0x04;
-pub(crate) const DMA_CHANNEL_CTRL: usize = DMA1_CHANNEL1_BASE + 0x00;
+pub(crate) const DMA_CHANNEL_CTRL: usize = DMA1_CHANNEL1_BASE;
 pub(crate) const DMA_CHANNEL_DTCNT: usize = DMA1_CHANNEL1_BASE + 0x04;
 pub(crate) const TMR2_CVAL: usize = TMR2_BASE + 0x24;
 

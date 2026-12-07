@@ -99,6 +99,11 @@ impl FelicaParser {
         self.len
     }
 
+    /// True when no length byte has been received yet.
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
     /// True when the CRC of the last complete frame checked out.
     pub const fn crc_ok(&self) -> bool {
         self.crc_ok

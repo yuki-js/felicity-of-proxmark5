@@ -37,6 +37,7 @@ pub(super) fn poll<P: Platform>(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,
@@ -77,6 +78,7 @@ pub(super) fn read<P: Platform>(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emulate<P: Platform>(
     emulator: &mut Emulator,
     services: &mut P,

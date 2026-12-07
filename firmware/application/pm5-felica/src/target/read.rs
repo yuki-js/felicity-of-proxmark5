@@ -32,8 +32,12 @@ pub fn read_response_for(
     }
 
     let mut plain = [0u8; 240];
-    decrypt_des_cbc_zero_iv_into(encrypted, &secure.session_key, &mut plain[..encrypted.len()])
-        .ok()?;
+    decrypt_des_cbc_zero_iv_into(
+        encrypted,
+        &secure.session_key,
+        &mut plain[..encrypted.len()],
+    )
+    .ok()?;
     let plain = &mut plain[..encrypted.len()];
     if !check_packet_mac_des(plain, CMD_READ) {
         return None;
@@ -125,7 +129,7 @@ fn process_read(
 
     let mut blocks = [(0usize, 0u16); MAX_READ_BLOCKS];
     let mut cursor = 1usize;
-    for index in 0..block_count {
+    for (index, block_slot) in blocks.iter_mut().enumerate().take(block_count) {
         let Some(&d0) = cmd_payload.get(cursor) else {
             return (
                 STATUS_FLAG1_GENERAL,
@@ -140,7 +144,12 @@ fn process_read(
             return ((index + 1) as u8, STATUS_FLAG2_ILLEGAL_ACCESS_MODE, out, 0);
         }
         if service_order >= secure.service_count {
-            return ((index + 1) as u8, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, out, 0);
+            return (
+                (index + 1) as u8,
+                STATUS_FLAG2_ILLEGAL_SERVICE_ORDER,
+                out,
+                0,
+            );
         }
         let (block_number, element_len) = if d0 & 0x80 != 0 {
             let Some(&d1) = cmd_payload.get(cursor + 1) else {
@@ -171,14 +180,13 @@ fn process_read(
             };
             (u16::from_le_bytes([d1, d2]), 3)
         };
-        blocks[index] = (service_order, block_number);
+        *block_slot = (service_order, block_number);
         cursor += element_len;
     }
     // allow trailing padding bytes
 
     out[0] = block_count as u8;
-    for index in 0..block_count {
-        let (service_order, block_number) = blocks[index];
+    for (index, &(service_order, block_number)) in blocks.iter().enumerate().take(block_count) {
         let service_code = secure.service_codes[service_order];
         let Some(service) = system.service(service_code) else {
             return ((index + 1) as u8, STATUS_FLAG2_ILLEGAL_ACCESS_MODE, out, 0);
@@ -189,10 +197,5 @@ fn process_read(
         let offset = 1 + 16 * index;
         out[offset..offset + 16].copy_from_slice(block);
     }
-    (
-        STATUS_FLAG1_OK,
-        STATUS_FLAG2_OK,
-        out,
-        1 + 16 * block_count,
-    )
+    (STATUS_FLAG1_OK, STATUS_FLAG2_OK, out, 1 + 16 * block_count)
 }

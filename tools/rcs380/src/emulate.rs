@@ -50,7 +50,7 @@ pub(crate) fn emulate() -> Result<(), Box<dyn Error>> {
             }
             None => {
                 waits += 1;
-                if waits % 5 == 0 {
+                if waits.is_multiple_of(5) {
                     eprintln!("still waiting for an initiator ({waits} s)");
                 }
                 continue;

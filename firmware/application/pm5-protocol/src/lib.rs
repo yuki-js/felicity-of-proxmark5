@@ -22,7 +22,8 @@ pub use info::{
     encode_info,
 };
 pub use payload::{
-    encode_felica_emulate, encode_felica_poll, encode_felica_read, encode_fpga_info, encode_fpga_ssc,
+    encode_felica_emulate, encode_felica_poll, encode_felica_read, encode_fpga_info,
+    encode_fpga_ssc,
 };
 
 #[cfg(test)]

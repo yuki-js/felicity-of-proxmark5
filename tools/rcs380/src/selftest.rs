@@ -154,11 +154,11 @@ impl fmt::Display for ResponseError {
 
 /// Checks the length byte, response code, and IDm shared by every response,
 /// then returns the response data after the IDm.
-fn check_header<'a>(
-    response: &'a [u8],
+fn check_header(
+    response: &[u8],
     expected_code: u8,
     expected_len: usize,
-) -> Result<&'a [u8], ResponseError> {
+) -> Result<&[u8], ResponseError> {
     debug_assert!(expected_len >= 10, "a response has length, code, and IDm");
     if response.is_empty() {
         return Err(ResponseError::Missing);

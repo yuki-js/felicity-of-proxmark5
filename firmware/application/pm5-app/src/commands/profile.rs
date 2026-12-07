@@ -3,6 +3,7 @@ use pm5_protocol::Command;
 
 use super::{Link, reply};
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn get_profile<P: Platform>(
     services: &mut P,
     link: Link,
@@ -16,10 +17,7 @@ pub(super) fn get_profile<P: Platform>(
 ) {
     *profile_rx_total = 0;
     *profile_rx_filled = 0;
-    let total = match pm5_felica::encode_stored(profile, raw) {
-        Ok(len) => len,
-        Err(_) => 0,
-    };
+    let total = pm5_felica::encode_stored(profile, raw).unwrap_or_default();
     let offset = offset as usize;
     let mut payload = [0u8; 512];
     let total_u16 = total.min(u16::MAX as usize) as u16;
@@ -98,8 +96,7 @@ pub(super) fn set_profile<P: Platform>(
             }
         };
 
-        let ok = services.profile_flash_erase()
-            && services.profile_flash_write(0, &raw[..total]);
+        let ok = services.profile_flash_erase() && services.profile_flash_write(0, &raw[..total]);
         *profile_rx_total = 0;
         *profile_rx_filled = 0;
         if !ok {

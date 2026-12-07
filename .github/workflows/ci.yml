@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-go-test:
+    name: Host Go tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go from host/go.mod
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: host/go.mod
+          cache-dependency-path: host/go.sum
+
+      - name: Run go vet on host packages
+        run: go vet ./...
+
+      - name: Run host Go tests
+        run: go test ./...
+
+      - name: Build pm5ctl
+        run: go build -o pm5ctl ./cmd/pm5ctl
+
+      - name: Build pm5flash
+        run: go build -o pm5flash ./cmd/pm5flash
+
+      - name: Build pm5proxy
+        run: go build -o pm5proxy ./cmd/proxy
+
+      - name: Upload executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: host-bin
+          path: |
+            host/pm5ctl
+            host/pm5flash
+            host/pm5proxy
+          if-no-files-found: error
+
+  firmware-host-test:
+    name: Firmware host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /tmp/opencode/felicity-pm5-firmware-target
+          key: ${{ runner.os }}-cargo-firmware-host-test-${{ hashFiles('firmware/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-firmware-host-test-
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run firmware host tests (make test)
+        working-directory: firmware
+        run: make test
+
+  firmware-build:
+    name: Firmware build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Override the absolute target-dir from firmware/.cargo/config.toml so outputs stay in the workspace.
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/firmware/target
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            firmware/target
+          key: ${{ runner.os }}-cargo-firmware-build-${{ hashFiles('firmware/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-firmware-build-
+
+      - name: Cache apt archives
+        uses: actions/cache@v6
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Set up Rust toolchain for thumbv7em-none-eabi
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+
+      - name: Install gcc-arm-none-eabi
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Build firmware image (make build)
+        working-directory: firmware
+        run: make build
+
+      - name: Upload firmware image
+        uses: actions/upload-artifact@v7
+        with:
+          name: felicity-pm5-bin
+          path: firmware/target/thumbv7em-none-eabi/release/felicity-pm5.bin
+          if-no-files-found: error
+
+  rcs380-test:
+    name: RC-S380 tool tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/rcs380/target
+          key: ${{ runner.os }}-cargo-rcs380-${{ hashFiles('tools/rcs380/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-rcs380-
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run RC-S380 tool tests (cargo test)
+        working-directory: tools/rcs380
+        run: cargo test --locked
+
+      - name: Build RC-S380 tool (cargo build)
+        working-directory: tools/rcs380
+        run: cargo build --locked
+
+      - name: Upload RC-S380 tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: rcs380-bin
+          path: tools/rcs380/target/debug/rcs380
+          if-no-files-found: error

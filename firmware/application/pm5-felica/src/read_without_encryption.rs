@@ -117,12 +117,14 @@ mod tests {
     use super::*;
     use crate::frame::request_payload as frame_payload;
     use crate::test_support::target_request;
-    use crate::{CMD_READ_WITHOUT_ENCRYPTION, TARGET_IDM, TARGET_PREAMBLE, TARGET_TRAILER, crc16_xmodem};
+    use crate::{
+        CMD_READ_WITHOUT_ENCRYPTION, TARGET_IDM, TARGET_PREAMBLE, TARGET_TRAILER, crc16_xmodem,
+    };
 
     #[test]
     fn builds_read_request_for_single_block() {
-        let (tx, len) = read_without_encryption_request(&TARGET_IDM, 0x000b, &[0])
-            .expect("request");
+        let (tx, len) =
+            read_without_encryption_request(&TARGET_IDM, 0x000b, &[0]).expect("request");
         // data after IDm = 1(num svc)+2(svc)+1(num block)+2(block) = 6
         // length = 10 + 6 = 16, frame = 20, total = 28
         assert_eq!(len, TARGET_PREAMBLE + 20 + TARGET_TRAILER);
@@ -149,20 +151,32 @@ mod tests {
 
     #[test]
     fn builds_read_request_for_multiple_blocks() {
-        let (tx, len) = read_without_encryption_request(&TARGET_IDM, 0x0009, &[0, 1, 2])
-            .expect("request");
+        let (tx, len) =
+            read_without_encryption_request(&TARGET_IDM, 0x0009, &[0, 1, 2]).expect("request");
         // data after IDm = 1+2+1+6 = 10, length = 20, frame = 24, total = 32
         assert_eq!(len, TARGET_PREAMBLE + 24 + TARGET_TRAILER);
         assert_eq!(tx[TARGET_PREAMBLE + 15], 3);
-        assert_eq!(&tx[TARGET_PREAMBLE + 16..TARGET_PREAMBLE + 18], &[0x80, 0x00]);
-        assert_eq!(&tx[TARGET_PREAMBLE + 18..TARGET_PREAMBLE + 20], &[0x80, 0x01]);
-        assert_eq!(&tx[TARGET_PREAMBLE + 20..TARGET_PREAMBLE + 22], &[0x80, 0x02]);
+        assert_eq!(
+            &tx[TARGET_PREAMBLE + 16..TARGET_PREAMBLE + 18],
+            &[0x80, 0x00]
+        );
+        assert_eq!(
+            &tx[TARGET_PREAMBLE + 18..TARGET_PREAMBLE + 20],
+            &[0x80, 0x01]
+        );
+        assert_eq!(
+            &tx[TARGET_PREAMBLE + 20..TARGET_PREAMBLE + 22],
+            &[0x80, 0x02]
+        );
     }
 
     #[test]
     fn rejects_empty_or_too_many_blocks() {
         assert!(read_without_encryption_request(&TARGET_IDM, 0x000b, &[]).is_none());
-        assert!(read_without_encryption_request(&TARGET_IDM, 0x000b, &[0, 1, 2, 3, 4, 5, 6, 7, 8]).is_none());
+        assert!(
+            read_without_encryption_request(&TARGET_IDM, 0x000b, &[0, 1, 2, 3, 4, 5, 6, 7, 8])
+                .is_none()
+        );
     }
 
     #[test]

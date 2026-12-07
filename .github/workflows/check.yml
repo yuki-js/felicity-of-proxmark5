@@ -1,0 +1,101 @@
+name: Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gofmt:
+    name: Go formatting check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # gofmt does not need module downloads, so the setup-go cache is disabled.
+      - name: Set up Go from host/go.mod
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: host/go.mod
+          cache: false
+
+      - name: Check Go formatting (gofmt)
+        working-directory: host
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+
+  cargo-fmt:
+    name: Cargo formatting check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check firmware formatting (cargo fmt)
+        working-directory: firmware
+        run: cargo fmt --all --check
+
+      - name: Check RC-S380 tool formatting (cargo fmt)
+        working-directory: tools/rcs380
+        run: cargo fmt --all --check
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            firmware/target
+            tools/rcs380/target
+          key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('firmware/Cargo.lock', 'tools/rcs380/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-clippy-
+
+      - name: Cache apt archives
+        uses: actions/cache@v6
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml', '.github/workflows/check.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Set up Rust toolchain for thumbv7em-none-eabi
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+
+      - name: Install gcc-arm-none-eabi
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Clippy firmware workspace for thumbv7em-none-eabi
+        working-directory: firmware
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/firmware/target
+        run: cargo clippy --workspace --target thumbv7em-none-eabi --locked -- -D warnings
+
+      - name: Clippy RC-S380 tool
+        working-directory: tools/rcs380
+        run: cargo clippy --locked --all-targets -- -D warnings

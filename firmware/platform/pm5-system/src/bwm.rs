@@ -312,11 +312,9 @@ impl Parser {
         }
         match self.command {
             BWM_CMD_DATA_FORWARD => host.push(&self.payload[..self.length as usize]),
-            BWM_CMD_LINK_STATE => {
-                if self.length >= 2 {
-                    link.ble = self.payload[0] != 0;
-                    link.wifi = self.payload[1] != 0;
-                }
+            BWM_CMD_LINK_STATE if self.length >= 2 => {
+                link.ble = self.payload[0] != 0;
+                link.wifi = self.payload[1] != 0;
             }
             _ => {}
         }

@@ -1,6 +1,6 @@
 //! Load and store the card profile in the platform flash region.
 
-use pm5_felica::{CardProfile, StoreError, decode_stored};
+use pm5_felica::{CardProfile, decode_stored};
 use pm5_platform_api::ProfileFlash;
 
 const HEADER_SIZE: usize = 5;
@@ -26,14 +26,5 @@ pub(crate) fn load<P: ProfileFlash>(flash: &P, buf: &mut [u8]) -> Option<CardPro
     if !flash.profile_flash_read(0, &mut buf[..total]) {
         return None;
     }
-    match decode_stored(&buf[..total]) {
-        Ok(profile) => Some(profile),
-        Err(
-            StoreError::BadMagic
-            | StoreError::BadVersion(_)
-            | StoreError::BadCrc { .. }
-            | StoreError::TooShort
-            | StoreError::Postcard(_),
-        ) => None,
-    }
+    decode_stored(&buf[..total]).ok()
 }

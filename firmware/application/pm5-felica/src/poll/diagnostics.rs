@@ -46,9 +46,10 @@ impl Default for PollResult {
 impl PollResult {
     /// Builds the diagnostic result for a local FPGA or SPI setup failure.
     pub fn hardware_error() -> Self {
-        let mut result = Self::default();
-        result.status = 2;
-        result
+        Self {
+            status: 2,
+            ..Self::default()
+        }
     }
 }
 

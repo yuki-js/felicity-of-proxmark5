@@ -38,7 +38,9 @@ impl UsbSelector {
         let (bus, addr) = spec
             .split_once(':')
             .or_else(|| spec.split_once('.'))
-            .ok_or_else(|| format!("invalid USB selector {spec:?}; expected bus:addr (for example 001:017)"))?;
+            .ok_or_else(|| {
+                format!("invalid USB selector {spec:?}; expected bus:addr (for example 001:017)")
+            })?;
         let bus = bus
             .parse::<u8>()
             .map_err(|_| format!("invalid USB bus {bus:?} in selector {spec:?}"))?;
@@ -131,10 +133,10 @@ impl BusTransport {
             }
             let bus = dev.bus_number();
             let addr = dev.address();
-            if let Some(wanted) = selector {
-                if bus != wanted.bus || addr != wanted.addr {
-                    continue;
-                }
+            if let Some(wanted) = selector
+                && (bus != wanted.bus || addr != wanted.addr)
+            {
+                continue;
             }
             selected = Some((dev, desc, bus, addr));
             break;
@@ -188,10 +190,10 @@ impl BusTransport {
         let out_ep = out_ep.ok_or_else(|| Error::other("missing bulk OUT endpoint"))?;
         let interface = interface_number.unwrap_or(0);
 
-        if handle.kernel_driver_active(interface).unwrap_or(false) {
-            if let Err(err) = handle.detach_kernel_driver(interface) {
-                debug!("failed to detach kernel driver: {err:?}");
-            }
+        if handle.kernel_driver_active(interface).unwrap_or(false)
+            && let Err(err) = handle.detach_kernel_driver(interface)
+        {
+            debug!("failed to detach kernel driver: {err:?}");
         }
         let needs_configuration = match handle.active_configuration() {
             Ok(active) => active != config.number(),
@@ -200,10 +202,8 @@ impl BusTransport {
                 true
             }
         };
-        if needs_configuration {
-            if let Err(err) = handle.set_active_configuration(config.number()) {
-                debug!("failed to set active configuration: {err:?}");
-            }
+        if needs_configuration && let Err(err) = handle.set_active_configuration(config.number()) {
+            debug!("failed to set active configuration: {err:?}");
         }
         handle.claim_interface(interface).map_err(rusb_to_io)?;
 

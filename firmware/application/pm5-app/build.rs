@@ -104,7 +104,7 @@ fn hex_array8(value: &serde_json::Value) -> [u8; 8] {
 
 fn hex_bytes(value: &serde_json::Value) -> Vec<u8> {
     let text = strip_hex_prefix(value.as_str().expect("hex string"));
-    assert!(text.len() % 2 == 0, "odd hex length: {text}");
+    assert!(text.len().is_multiple_of(2), "odd hex length: {text}");
     (0..text.len())
         .step_by(2)
         .map(|index| u8::from_str_radix(&text[index..index + 2], 16).expect("hex byte"))
@@ -128,8 +128,7 @@ fn optional_system_status(value: Option<&serde_json::Value>) -> Option<pm5_felic
     assert_eq!(flag.len(), 1, "system_status flag must be one byte");
     Some(pm5_felica::SystemStatus {
         flag: flag[0],
-        data: optional_fixed_bytes(Some(&value["data"]))
-            .expect("system_status data"),
+        data: optional_fixed_bytes(Some(&value["data"])).expect("system_status data"),
     })
 }
 

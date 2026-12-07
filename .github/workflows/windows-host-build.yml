@@ -1,0 +1,83 @@
+name: Windows host build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-host-build:
+    name: Build host executables
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: host
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go from host/go.mod
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: host/go.mod
+          cache-dependency-path: host/go.sum
+
+      - name: Build pm5ctl.exe
+        run: go build -o pm5ctl.exe ./cmd/pm5ctl
+
+      - name: Build pm5flash.exe
+        run: go build -o pm5flash.exe ./cmd/pm5flash
+
+      - name: Build pm5proxy.exe
+        run: go build -o pm5proxy.exe ./cmd/proxy
+
+      - name: Upload executables
+        uses: actions/upload-artifact@v7
+        with:
+          name: host-exe
+          path: |
+            host/pm5ctl.exe
+            host/pm5flash.exe
+            host/pm5proxy.exe
+          if-no-files-found: error
+
+  windows-rcs380-build:
+    name: RC-S380 tool build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/rcs380/target
+          key: ${{ runner.os }}-cargo-rcs380-${{ hashFiles('tools/rcs380/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-rcs380-
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build RC-S380 tool (cargo build)
+        working-directory: tools/rcs380
+        run: cargo build --locked
+
+      - name: Upload RC-S380 tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: rcs380-exe
+          path: tools/rcs380/target/debug/rcs380.exe
+          if-no-files-found: error

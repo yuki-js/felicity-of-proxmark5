@@ -149,12 +149,8 @@ fn felica_poll_carries_the_system_code() {
 
 #[test]
 fn felica_read_parses_payload() {
-    let request = Frame::request(
-        Command::FelicaRead,
-        20,
-        &[0x34, 0x12, 0x0b, 0x00, 2, 0, 1],
-    )
-    .unwrap();
+    let request =
+        Frame::request(Command::FelicaRead, 20, &[0x34, 0x12, 0x0b, 0x00, 2, 0, 1]).unwrap();
     match dispatch(&request) {
         Dispatch::FelicaRead {
             sequence,

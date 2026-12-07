@@ -103,7 +103,7 @@ impl TargetSession {
         let command = *frame.get(3)?;
 
         if command == CMD_POLLING {
-            if frame.len() != crate::POLL_FRAME_LEN as usize {
+            if frame.len() != crate::POLL_FRAME_LEN {
                 return None;
             }
 
@@ -136,12 +136,8 @@ impl TargetSession {
             } else {
                 system_code
             };
-            let (poll, len) = crate::poll_response(
-                &system.idm,
-                &system.pmm,
-                request_code,
-                response_system,
-            );
+            let (poll, len) =
+                crate::poll_response(&system.idm, &system.pmm, request_code, response_system);
             let (tx, len) = crate::target_response_frame(&poll[..len])?;
             Some(TargetReply {
                 frame: tx,
@@ -218,8 +214,7 @@ impl TargetSession {
                 CMD_AUTHENTICATION1 => {
                     let reply = handle_authentication1(frame, system, random2)?;
                     if let Some(secure) = &self.secure {
-                        self.prev_tn_tid =
-                            Some((secure.transaction_number, secure.transaction_id));
+                        self.prev_tn_tid = Some((secure.transaction_number, secure.transaction_id));
                     }
                     self.pending_auth = Some(reply.pending);
                     self.secure = None;
@@ -236,10 +231,8 @@ impl TargetSession {
                     };
                     let reply = handle_authentication2(frame, system, pending, tn0)?;
                     self.pending_auth = None;
-                    self.prev_tn_tid = Some((
-                        reply.secure.transaction_number,
-                        reply.secure.transaction_id,
-                    ));
+                    self.prev_tn_tid =
+                        Some((reply.secure.transaction_number, reply.secure.transaction_id));
                     self.secure = Some(reply.secure);
                     self.mode = TargetMode::Mode2;
                     ((reply.frame, reply.len), false)
@@ -247,8 +240,7 @@ impl TargetSession {
                 CMD_READ => {
                     let secure = self.secure.as_mut()?;
                     let reply = read_response_for(frame, system, secure)?;
-                    self.prev_tn_tid =
-                        Some((secure.transaction_number, secure.transaction_id));
+                    self.prev_tn_tid = Some((secure.transaction_number, secure.transaction_id));
                     (reply, false)
                 }
                 _ => return None,
@@ -276,20 +268,22 @@ impl TargetSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::TARGET_PREAMBLE;
     use crate::command::{
         CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
         CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE,
         RES_AUTHENTICATION2, RES_READ, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
         RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE,
     };
-    use crate::profile::{CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile};
+    use crate::profile::{
+        CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile,
+    };
     use crate::secure::des::{
         calculate_command_mac_des, check_packet_mac_des, decrypt_3des_block,
         decrypt_des_cbc_zero_iv_into, encrypt_3des_block, encrypt_des_block,
         encrypt_des_cbc_zero_iv_into, generate_service_keys_des,
     };
     use crate::test_support::target_request;
-    use crate::TARGET_PREAMBLE;
     use heapless::Vec;
     use hex_literal::hex;
 
@@ -305,15 +299,11 @@ mod tests {
         let _ = system.nodes.push(
             NodeEntry::from_code(0x0000, hex!("8899AABBCCDDEEFF"), 0x0001, 0xFFFE, 0, 0).unwrap(),
         );
+        let _ = system.blocks.push(hex!("000102030405060708090a0b0c0d0e0f"));
+        let _ = system.blocks.push(hex!("101112131415161718191a1b1c1d1e1f"));
         let _ = system
-            .blocks
-            .push(hex!("000102030405060708090a0b0c0d0e0f"));
-        let _ = system
-            .blocks
-            .push(hex!("101112131415161718191a1b1c1d1e1f"));
-        let _ = system.nodes.push(
-            NodeEntry::from_code(0x000B, hex!("FFEEDDCCBBAA9988"), 0x0001, 0, 0, 2).unwrap(),
-        );
+            .nodes
+            .push(NodeEntry::from_code(0x000B, hex!("FFEEDDCCBBAA9988"), 0x0001, 0, 0, 2).unwrap());
         let _ = system.nodes.push(
             NodeEntry::from_code(SYSTEM_NODE_CODE, hex!("0011223344556677"), 0x0001, 0, 0, 0)
                 .unwrap(),
@@ -380,10 +370,7 @@ mod tests {
         let system = profile.system(0x1234).unwrap();
         let mode_req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
         let mode_rep = session.handle(&mode_req).expect("request response mode0");
-        assert_eq!(
-            mode_rep.frame[TARGET_PREAMBLE + 3],
-            RES_REQUEST_RESPONSE
-        );
+        assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 3], RES_REQUEST_RESPONSE);
         assert_eq!(mode_rep.frame[TARGET_PREAMBLE + 12], 0x00);
         let system_key = system.system_node().unwrap().key;
         let area_key = system.area(0x0000).unwrap().key;
@@ -572,7 +559,10 @@ mod tests {
         let req = target_request(CMD_RESET_MODE, &reset_data);
         let rep = session.handle(&req).expect("reset mode");
         assert_eq!(rep.frame[TARGET_PREAMBLE + 3], RES_RESET_MODE);
-        assert_eq!(&rep.frame[TARGET_PREAMBLE + 12..TARGET_PREAMBLE + 14], &[0x00, 0x00]);
+        assert_eq!(
+            &rep.frame[TARGET_PREAMBLE + 12..TARGET_PREAMBLE + 14],
+            &[0x00, 0x00]
+        );
 
         let req = target_request(CMD_REQUEST_RESPONSE, &system.idm);
         let rep = session.handle(&req).expect("request response");

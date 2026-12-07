@@ -6,23 +6,22 @@
 use crate::command::{
     CMD_GET_SYSTEM_STATUS, CMD_READ_WITHOUT_ENCRYPTION, CMD_REQUEST_PRODUCT_INFORMATION,
     CMD_REQUEST_RESPONSE, CMD_REQUEST_SERVICE, CMD_REQUEST_SPECIFICATION_VERSION,
-    CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE, CMD_SEARCH_SERVICE_CODE,
-    CMD_WRITE_WITHOUT_ENCRYPTION, RES_GET_SYSTEM_STATUS, RES_READ_WITHOUT_ENCRYPTION,
-    RES_REQUEST_PRODUCT_INFORMATION, RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE,
-    RES_REQUEST_SPECIFICATION_VERSION, RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE,
-    RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
+    CMD_REQUEST_SYSTEM_CODE, CMD_RESET_MODE, CMD_SEARCH_SERVICE_CODE, CMD_WRITE_WITHOUT_ENCRYPTION,
+    RES_GET_SYSTEM_STATUS, RES_READ_WITHOUT_ENCRYPTION, RES_REQUEST_PRODUCT_INFORMATION,
+    RES_REQUEST_RESPONSE, RES_REQUEST_SERVICE, RES_REQUEST_SPECIFICATION_VERSION,
+    RES_REQUEST_SYSTEM_CODE, RES_RESET_MODE, RES_SEARCH_SERVICE_CODE, RES_WRITE_WITHOUT_ENCRYPTION,
 };
 use crate::frame::{MAX_FRAME, request_payload, target_frame};
 use crate::profile::{
-    BLOCK_SIZE, CardProfile, MAX_PRODUCT_INFORMATION, MAX_SPECIFICATION_VERSION, MAX_SYSTEMS,
-    MAX_SYSTEM_STATUS_DATA, NO_KEY_VERSION, NodeKind, SYSTEM_NODE_CODE, SystemProfile,
+    BLOCK_SIZE, CardProfile, MAX_PRODUCT_INFORMATION, MAX_SPECIFICATION_VERSION,
+    MAX_SYSTEM_STATUS_DATA, MAX_SYSTEMS, NO_KEY_VERSION, NodeKind, SYSTEM_NODE_CODE, SystemProfile,
 };
 use crate::target::read_without_encryption::{
     MAX_READ_BLOCKS, MAX_READ_SERVICES, STATUS_FLAG1_GENERAL, STATUS_FLAG1_OK,
     STATUS_FLAG2_ILLEGAL_ACCESS_MODE, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
     STATUS_FLAG2_ILLEGAL_NUMBER_OF_BLOCK, STATUS_FLAG2_ILLEGAL_NUMBER_OF_SERVICE,
-    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE, STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
-    STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
+    STATUS_FLAG2_ILLEGAL_SERVICE_CODE, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER, STATUS_FLAG2_OK,
+    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
 };
 
 /// Builds the response to a Request Service command from the profile.
@@ -50,7 +49,11 @@ pub fn request_service_response_for(
         data[1 + 2 * index..3 + 2 * index].copy_from_slice(&key_version.to_le_bytes());
     }
 
-    target_frame(&system.idm, RES_REQUEST_SERVICE, &data[..1 + 2 * node_count])
+    target_frame(
+        &system.idm,
+        RES_REQUEST_SERVICE,
+        &data[..1 + 2 * node_count],
+    )
 }
 
 /// Builds the response to a Request Response command from the profile.
@@ -175,7 +178,10 @@ fn specification_version_valid(version: &[u8]) -> bool {
         return false;
     }
     let valid_version = |value: &[u8]| {
-        value[1] & 0xF0 == 0x80 && (value[1] & 0x0F) <= 9 && (value[0] >> 4) <= 9 && (value[0] & 0x0F) <= 9
+        value[1] & 0xF0 == 0x80
+            && (value[1] & 0x0F) <= 9
+            && (value[0] >> 4) <= 9
+            && (value[0] & 0x0F) <= 9
     };
     valid_version(&version[1..3])
         && version[4..]
@@ -350,7 +356,11 @@ pub fn request_system_code_response_for(
         data[1 + index * 2] = bytes[0];
         data[2 + index * 2] = bytes[1];
     }
-    target_frame(&active_system.idm, RES_REQUEST_SYSTEM_CODE, &data[..1 + count * 2])
+    target_frame(
+        &active_system.idm,
+        RES_REQUEST_SYSTEM_CODE,
+        &data[..1 + count * 2],
+    )
 }
 
 /// Builds the response to a Search Service Code command from the profile.
@@ -432,25 +442,13 @@ pub fn write_without_encryption_response_for(
         let system = profile.system(system_code)?;
         for (index, &service) in services[..service_count].iter().enumerate() {
             if service == SYSTEM_NODE_CODE {
-                return write_error(
-                    &idm,
-                    (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
-                );
+                return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_ILLEGAL_SERVICE_CODE);
             }
             let Some(svc) = system.service(service) else {
-                return write_error(
-                    &idm,
-                    (index + 1) as u8,
-                    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
-                );
+                return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE);
             };
             if svc.requires_key() || !svc.allows_write() {
-                return write_error(
-                    &idm,
-                    (index + 1) as u8,
-                    STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE,
-                );
+                return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_SERVICE_NOT_ACCESSIBLE);
             }
         }
     }
@@ -471,18 +469,10 @@ pub fn write_without_encryption_response_for(
         let access_mode = (d0 >> 4) & 0x07;
         let service_order = (d0 & 0x0f) as usize;
         if access_mode != 0 {
-            return write_error(
-                &idm,
-                (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_ACCESS_MODE,
-            );
+            return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_ILLEGAL_ACCESS_MODE);
         }
         if service_order >= service_count {
-            return write_error(
-                &idm,
-                (index + 1) as u8,
-                STATUS_FLAG2_ILLEGAL_SERVICE_ORDER,
-            );
+            return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_ILLEGAL_SERVICE_ORDER);
         }
         let (block_number, element_len) = if d0 & 0x80 != 0 {
             let &d1 = payload.get(cursor + 1)?;
@@ -506,27 +496,20 @@ pub fn write_without_encryption_response_for(
         let system = profile.system(system_code)?;
         for (index, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
             let Some(service) = system.service(services[service_order]) else {
-                return write_error(
-                    &idm,
-                    (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_SERVICE_CODE,
-                );
+                return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_ILLEGAL_SERVICE_CODE);
             };
-            if system.service_blocks(service).get(block_number as usize).is_none() {
-                return write_error(
-                    &idm,
-                    (index + 1) as u8,
-                    STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER,
-                );
+            if system
+                .service_blocks(service)
+                .get(block_number as usize)
+                .is_none()
+            {
+                return write_error(&idm, (index + 1) as u8, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER);
             }
         }
     }
 
     // Apply writes.
-    let system = profile
-        .systems
-        .iter_mut()
-        .find(|s| s.code == system_code)?;
+    let system = profile.systems.iter_mut().find(|s| s.code == system_code)?;
     for (i, &(service_order, block_number)) in blocks[..block_count].iter().enumerate() {
         let service_code = services[service_order];
         let NodeKind::Service { block_start, .. } = system.service(service_code)?.kind else {
@@ -544,8 +527,16 @@ pub fn write_without_encryption_response_for(
     )
 }
 
-fn write_error(idm: &[u8; 8], status_flag1: u8, status_flag2: u8) -> Option<([u8; MAX_FRAME], usize)> {
-    target_frame(idm, RES_WRITE_WITHOUT_ENCRYPTION, &[status_flag1, status_flag2])
+fn write_error(
+    idm: &[u8; 8],
+    status_flag1: u8,
+    status_flag2: u8,
+) -> Option<([u8; MAX_FRAME], usize)> {
+    target_frame(
+        idm,
+        RES_WRITE_WITHOUT_ENCRYPTION,
+        &[status_flag1, status_flag2],
+    )
 }
 
 #[cfg(test)]
@@ -796,12 +787,15 @@ mod tests {
         let profile = profile_with_extended_information();
         let system = profile.system(0x0123).unwrap();
         let request = target_request(CMD_REQUEST_PRODUCT_INFORMATION, &target_data(&[]));
-        let (resp, len) = request_product_information_response_for(&request, &profile, system).unwrap();
+        let (resp, len) =
+            request_product_information_response_for(&request, &profile, system).unwrap();
         let body = resp_body(&resp, len, RES_REQUEST_PRODUCT_INFORMATION);
         assert_eq!(&body[1..9], &system.idm);
         assert_eq!(
             &body[9..],
-            &[0x00, 0x00, 0x08, 0x32, 0x03, 0x51, 0x06, 0xA1, 0x07, 0x54, 0x00]
+            &[
+                0x00, 0x00, 0x08, 0x32, 0x03, 0x51, 0x06, 0xA1, 0x07, 0x54, 0x00
+            ]
         );
     }
 
@@ -809,8 +803,12 @@ mod tests {
     fn request_specification_version_returns_profile_version() {
         let profile = profile_with_extended_information();
         let system = profile.system(0x0123).unwrap();
-        let request = target_request(CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00, 0x00]));
-        let (resp, len) = request_specification_version_response_for(&request, &profile, system).unwrap();
+        let request = target_request(
+            CMD_REQUEST_SPECIFICATION_VERSION,
+            &target_data(&[0x00, 0x00]),
+        );
+        let (resp, len) =
+            request_specification_version_response_for(&request, &profile, system).unwrap();
         let body = resp_body(&resp, len, RES_REQUEST_SPECIFICATION_VERSION);
         assert_eq!(&body[1..9], &system.idm);
         assert_eq!(
@@ -821,7 +819,10 @@ mod tests {
 
     #[test]
     fn request_specification_version_rejects_malformed_profile_data() {
-        let request = target_request(CMD_REQUEST_SPECIFICATION_VERSION, &target_data(&[0x00, 0x00]));
+        let request = target_request(
+            CMD_REQUEST_SPECIFICATION_VERSION,
+            &target_data(&[0x00, 0x00]),
+        );
 
         // Option count byte disagrees with the stored length.
         let mut profile = profile_with_extended_information();

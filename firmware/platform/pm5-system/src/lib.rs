@@ -447,7 +447,6 @@ impl Power for Services {
     }
 }
 
-
 impl ProfileFlash for System {
     fn profile_flash_size(&self) -> usize {
         profile_flash::PROFILE_FLASH_SIZE

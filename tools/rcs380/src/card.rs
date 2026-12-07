@@ -30,10 +30,7 @@ pub(crate) fn dump() -> Result<(), Box<dyn Error>> {
             FelicaStandard::polling(&mut device, "212F", system_code, 0x00, 0x00)?;
 
         let mut index = 0u16;
-        loop {
-            let Some(entry) = system.search_service_code(index)? else {
-                break;
-            };
+        while let Some(entry) = system.search_service_code(index)? {
             match entry {
                 SearchServiceCodeResult::Area {
                     area_code,
@@ -77,10 +74,7 @@ pub(crate) fn dump() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn probe_blocks<D: FelicaDriver + ?Sized>(
-    system: &mut FelicaStandard<'_, D>,
-    service: u16,
-) {
+fn probe_blocks<D: FelicaDriver + ?Sized>(system: &mut FelicaStandard<'_, D>, service: u16) {
     let mut count = 0u16;
     for block in 0..MAX_PROBE_BLOCKS {
         let elements = [BlockListElement::new(block, 0, 0)];

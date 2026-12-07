@@ -14,6 +14,9 @@ use crate::reader::open_device;
 /// Maximum blocks probed per service.
 const MAX_PROBE_BLOCKS: u16 = 16;
 
+/// `(area_code, end_service_code)` pairs and services found by `enumerate`.
+type EnumeratedServices = (Vec<(u16, u16)>, Vec<ServiceCode>);
+
 /// Polls the card, authenticates every keyed service with the keys in
 /// `keys_dir`, and prints the readable blocks.
 pub(crate) fn dump(keys_dir: &str) -> Result<(), Box<dyn Error>> {
@@ -70,14 +73,11 @@ pub(crate) fn dump(keys_dir: &str) -> Result<(), Box<dyn Error>> {
 
 fn enumerate<D: FelicaDriver + ?Sized>(
     system: &mut FelicaStandard<'_, D>,
-) -> Result<(Vec<(u16, u16)>, Vec<ServiceCode>), Box<dyn Error>> {
+) -> Result<EnumeratedServices, Box<dyn Error>> {
     let mut areas = Vec::new();
     let mut services = Vec::new();
     let mut index = 0u16;
-    loop {
-        let Some(entry) = system.search_service_code(index)? else {
-            break;
-        };
+    while let Some(entry) = system.search_service_code(index)? {
         match entry {
             SearchServiceCodeResult::Area {
                 area_code,

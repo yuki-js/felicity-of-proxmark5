@@ -4,8 +4,8 @@ use std::error::Error;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use felica::ServiceCode;
 use felica::DeviceInfo;
+use felica::ServiceCode;
 use felica::felica_standard::{BlockListElement, FelicaStandard};
 
 use crate::reader::open_device;
@@ -79,13 +79,7 @@ pub(crate) fn poll(seconds: u64) -> Result<(), Box<dyn Error>> {
     let mut fail = 0u32;
 
     while start.elapsed() < Duration::from_secs(seconds) {
-        match FelicaStandard::polling_multi(
-            &mut device,
-            &["212F", "424F"],
-            0xFFFF,
-            0x00,
-            0x00,
-        ) {
+        match FelicaStandard::polling_multi(&mut device, &["212F", "424F"], 0xFFFF, 0x00, 0x00) {
             Ok((_, result)) => {
                 ok += 1;
                 println!(

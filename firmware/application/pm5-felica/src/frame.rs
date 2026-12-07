@@ -112,10 +112,7 @@ pub fn target_frame(
 ///
 /// Authentication2 uses this form: sync, length, response code, encrypted
 /// payload, and CRC.
-pub fn target_frame_no_idm(
-    response_code: u8,
-    data: &[u8],
-) -> Option<([u8; MAX_FRAME], usize)> {
+pub fn target_frame_no_idm(response_code: u8, data: &[u8]) -> Option<([u8; MAX_FRAME], usize)> {
     let length = 2usize.checked_add(data.len())?;
     if length > u8::MAX as usize {
         return None;
@@ -135,8 +132,7 @@ pub fn target_frame_no_idm(
     tx[offset + 3] = response_code;
     tx[offset + 4..offset + 4 + data.len()].copy_from_slice(data);
     let crc = crc16_xmodem(&tx[offset + 2..offset + 4 + data.len()]);
-    tx[offset + 4 + data.len()..offset + 4 + data.len() + 2]
-        .copy_from_slice(&crc.to_be_bytes());
+    tx[offset + 4 + data.len()..offset + 4 + data.len() + 2].copy_from_slice(&crc.to_be_bytes());
     Some((tx, total))
 }
 
