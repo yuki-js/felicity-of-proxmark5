@@ -3,7 +3,7 @@
 use super::authentication::SecureState;
 use crate::command::{CMD_READ, RES_READ};
 use crate::frame::{MAX_FRAME, request_payload, target_frame_no_idm};
-use crate::profile::{CardProfile, SystemProfile};
+use crate::profile::SystemProfile;
 use crate::secure::des::{
     DES_BLOCK_SIZE, DES_MAC_SIZE, calculate_command_mac_des, check_packet_mac_des,
     decrypt_des_cbc_zero_iv_into, encrypt_des_cbc_zero_iv_into,
@@ -17,12 +17,11 @@ use crate::target::read_without_encryption::{
 /// Handles a secure Read command (0x14).
 pub fn read_response_for(
     request: &[u8],
-    profile: &CardProfile,
     system: &SystemProfile,
     secure: &mut SecureState,
 ) -> Option<([u8; MAX_FRAME], usize)> {
     let payload = request_payload(request, CMD_READ)?;
-    if payload.len() < 9 + DES_BLOCK_SIZE * 2 || payload[1..9] != profile.idm {
+    if payload.len() < 9 + DES_BLOCK_SIZE * 2 || payload[1..9] != system.idm {
         return None;
     }
     let encrypted = &payload[9..];
@@ -179,7 +178,7 @@ fn process_read(
         let Some(service) = system.service(service_code) else {
             return ((index + 1) as u8, STATUS_FLAG2_ILLEGAL_ACCESS_MODE, out, 0);
         };
-        let Some(block) = service.blocks.get(block_number as usize) else {
+        let Some(block) = system.service_blocks(service).get(block_number as usize) else {
             return ((index + 1) as u8, STATUS_FLAG2_ILLEGAL_BLOCK_NUMBER, out, 0);
         };
         let offset = 1 + 16 * index;

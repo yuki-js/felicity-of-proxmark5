@@ -43,9 +43,11 @@ impl TargetSession {
     /// Creates a session over `profile`.
     pub fn new(profile: CardProfile) -> Self {
         let mut rng = 0x9e37_79b9_7f4a_7c15u64;
-        for &b in &profile.idm {
-            rng ^= b as u64;
-            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+        for system in profile.systems.iter() {
+            for &b in &system.idm {
+                rng ^= b as u64;
+                rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+            }
         }
         Self {
             profile,
@@ -100,8 +102,8 @@ impl TargetSession {
                 system_code
             };
             let (poll, len) = crate::poll_response(
-                &self.profile.idm,
-                &self.profile.pmm,
+                &system.idm,
+                &system.pmm,
                 request_code,
                 response_system,
             );
@@ -120,46 +122,38 @@ impl TargetSession {
             let system_code = self.active_system?;
             let system = self.profile.system(system_code)?;
             let ((frame_tx, len), polling) = match command {
-                CMD_REQUEST_SERVICE => (
-                    request_service_response_for(frame, &self.profile, system)?,
-                    false,
-                ),
-                CMD_REQUEST_RESPONSE => (
-                    request_response_response_for(frame, &self.profile)?,
-                    false,
-                ),
-                CMD_READ_WITHOUT_ENCRYPTION => (
-                    read_without_encryption_response_for(frame, &self.profile, system)?,
-                    false,
-                ),
+                CMD_REQUEST_SERVICE => (request_service_response_for(frame, system)?, false),
+                CMD_REQUEST_RESPONSE => (request_response_response_for(frame, system)?, false),
+                CMD_READ_WITHOUT_ENCRYPTION => {
+                    (read_without_encryption_response_for(frame, system)?, false)
+                }
                 CMD_REQUEST_SYSTEM_CODE => (
-                    request_system_code_response_for(frame, &self.profile)?,
+                    request_system_code_response_for(frame, &self.profile, system)?,
                     false,
                 ),
-                CMD_SEARCH_SERVICE_CODE => (
-                    search_service_code_response_for(frame, &self.profile, system)?,
-                    false,
-                ),
+                CMD_SEARCH_SERVICE_CODE => {
+                    (search_service_code_response_for(frame, system)?, false)
+                }
                 CMD_WRITE_WITHOUT_ENCRYPTION => (
                     write_without_encryption_response_for(frame, &mut self.profile, system_code)?,
                     false,
                 ),
                 CMD_AUTHENTICATION1 => {
-                    let reply = handle_authentication1(frame, &self.profile, system, random2)?;
+                    let reply = handle_authentication1(frame, system, random2)?;
                     self.pending_auth = Some(reply.pending);
                     self.secure = None;
                     ((reply.frame, reply.len), false)
                 }
                 CMD_AUTHENTICATION2 => {
                     let pending = self.pending_auth.as_ref()?;
-                    let reply = handle_authentication2(frame, &self.profile, pending)?;
+                    let reply = handle_authentication2(frame, system, pending)?;
                     self.pending_auth = None;
                     self.secure = Some(reply.secure);
                     ((reply.frame, reply.len), false)
                 }
                 CMD_READ => {
                     let secure = self.secure.as_mut()?;
-                    let reply = read_response_for(frame, &self.profile, system, secure)?;
+                    let reply = read_response_for(frame, system, secure)?;
                     (reply, false)
                 }
                 _ => return None,
@@ -191,7 +185,7 @@ mod tests {
         CMD_AUTHENTICATION1, CMD_AUTHENTICATION2, CMD_READ, CMD_READ_WITHOUT_ENCRYPTION,
         RES_AUTHENTICATION2, RES_READ,
     };
-    use crate::profile::{AreaProfile, PROFILE_VERSION, ServiceProfile, SystemProfile};
+    use crate::profile::{CardProfile, NodeEntry, PROFILE_VERSION, SYSTEM_NODE_CODE, SystemProfile};
     use crate::secure::des::{
         calculate_command_mac_des, check_packet_mac_des, decrypt_3des_block,
         decrypt_des_cbc_zero_iv_into, encrypt_3des_block, encrypt_des_block,
@@ -205,35 +199,32 @@ mod tests {
     fn keyed_profile() -> CardProfile {
         let mut system = SystemProfile {
             code: 0x1234,
-            key: hex!("0011223344556677"),
-            areas: Vec::new(),
-            services: Vec::new(),
-        };
-        let _ = system.areas.push(AreaProfile {
-            code: 0x0000,
-            end_service_code: 0xFFFE,
-            key: hex!("8899AABBCCDDEEFF"),
-        });
-        let mut service = ServiceProfile {
-            code: 0x000B,
-            attribute: 0x0B,
-            key_version: 0x0001,
-            key: hex!("FFEEDDCCBBAA9988"),
+            idm: hex!("0102030405060708"),
+            pmm: hex!("0001ffffffffffff"),
+            nodes: Vec::new(),
             blocks: Vec::new(),
         };
-        let _ = service
+        let _ = system.nodes.push(
+            NodeEntry::from_code(0x0000, hex!("8899AABBCCDDEEFF"), 0x0001, 0xFFFE, 0, 0).unwrap(),
+        );
+        let _ = system
             .blocks
             .push(hex!("000102030405060708090a0b0c0d0e0f"));
-        let _ = service
+        let _ = system
             .blocks
             .push(hex!("101112131415161718191a1b1c1d1e1f"));
-        let _ = system.services.push(service);
+        let _ = system.nodes.push(
+            NodeEntry::from_code(0x000B, hex!("FFEEDDCCBBAA9988"), 0x0001, 0, 0, 2).unwrap(),
+        );
+        let _ = system.nodes.push(
+            NodeEntry::from_code(SYSTEM_NODE_CODE, hex!("0011223344556677"), 0x0001, 0, 0, 0)
+                .unwrap(),
+        );
+        system.nodes.sort_unstable_by_key(|node| node.code);
         let mut systems = Vec::new();
         let _ = systems.push(system);
         CardProfile {
             version: PROFILE_VERSION,
-            idm: hex!("0102030405060708"),
-            pmm: hex!("0001ffffffffffff"),
             slot_offset: 0,
             pwm: 0x0400,
             systems,
@@ -250,20 +241,19 @@ mod tests {
         assert!(reply.polling);
 
         let system = profile.system(0x1234).unwrap();
-        let (group, user) = generate_service_keys_des(
-            &system.key,
-            &[system.areas[0].key],
-            &[system.services[0].key],
-        );
+        let system_key = system.system_node().unwrap().key;
+        let area_key = system.area(0x0000).unwrap().key;
+        let service_key = system.service(0x000B).unwrap().key;
+        let (group, user) = generate_service_keys_des(&system_key, &[area_key], &[service_key]);
         let mut l = [0u8; 8];
         for i in 0..8 {
-            l[i] = group[i] ^ profile.idm[i];
+            l[i] = group[i] ^ system.idm[i];
         }
         let alpha = encrypt_des_block(&user, &l);
         let beta = encrypt_des_block(&l, &alpha);
         let r1 = hex!("1112131415161718");
         let c1a = encrypt_3des_block(&r1, &alpha, &l);
-        let mut data = profile.idm.to_vec();
+        let mut data = system.idm.to_vec();
         data.push(1);
         data.extend_from_slice(&0x0000u16.to_le_bytes());
         data.push(1);
@@ -279,7 +269,7 @@ mod tests {
         assert_eq!(got_r1, r1);
 
         let c2b = encrypt_3des_block(&r2, &alpha, &l);
-        let mut data2 = profile.idm.to_vec();
+        let mut data2 = system.idm.to_vec();
         data2.extend_from_slice(&c2b);
         let req2 = target_request(CMD_AUTHENTICATION2, &data2);
         let rep2 = session.handle(&req2).expect("auth2");
@@ -300,7 +290,7 @@ mod tests {
         with_mac[16..].copy_from_slice(&mac);
         let mut enc = [0u8; 24];
         encrypt_des_cbc_zero_iv_into(&with_mac, &r2, &mut enc).unwrap();
-        let mut rd = profile.idm.to_vec();
+        let mut rd = system.idm.to_vec();
         rd.extend_from_slice(&enc);
         let req3 = target_request(CMD_READ, &rd);
         let rep3 = session.handle(&req3).expect("read");
@@ -321,14 +311,15 @@ mod tests {
     #[test]
     fn read_without_encryption_rejected_for_keyed_service() {
         let mut profile = keyed_profile();
-        // make service keyed
-        profile.systems[0].services[0].attribute = 0x0A; // auth required, read-only
+        // make service keyed: attribute 0x0A is auth required, read-only
+        profile.systems[0].nodes[1].code = 0x000A;
+        let idm = profile.systems[0].idm;
         let mut session = TargetSession::new(profile.clone());
         let poll = crate::poll_frame(0x1234, 0);
         session.handle(&poll).expect("poll");
-        let mut data = profile.idm.to_vec();
+        let mut data = idm.to_vec();
         data.push(1);
-        data.extend_from_slice(&0x000Bu16.to_le_bytes());
+        data.extend_from_slice(&0x000Au16.to_le_bytes());
         data.push(1);
         data.extend_from_slice(&[0x80, 0x00]);
         let req = target_request(CMD_READ_WITHOUT_ENCRYPTION, &data);
